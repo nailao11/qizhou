@@ -46,6 +46,7 @@ final class SettingsPage {
 
         LinearLayout about = section("关于栖舟");
         row(about, "版本", this::version, null);
+        row(about, "检查更新", null, refresh -> activity.checkUpdates(true));
         row(about, "源代码与许可证", null,
             refresh -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))));
     }

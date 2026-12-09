@@ -4,6 +4,16 @@
 
 栖舟是 Android 上的中文 SSH 终端与远程文件管理器。支持 Android 8.0 及以上。
 
+## 下载与更新
+
+[正式版 APK 与更新说明](https://github.com/nailao11/qizhou/releases) · [开发测试包](https://github.com/nailao11/qizhou/actions/workflows/android.yml)
+
+首次安装时，在发布页展开 Assets，选择以 `.apk` 结尾的文件。首个正式版发布前，可从成功的 Android 构建中下载 `qizhou-debug` 压缩包进行体验。
+
+从 0.4.0 起，打开栖舟后会检查 GitHub 上的最新正式版。发现新版会显示更新说明，由你决定是否前往发布页下载。在「应用设置 → 关于栖舟 → 检查更新」也可以立即检查。检查只访问本项目的 GitHub Releases 接口。
+
+旧调试包和正式包的签名不同。迁移前请先确认自己保管有服务器地址、登录凭据和私钥，卸载应用会清除本机应用数据。
+
 ## 功能
 
 - **服务器** · 保存多个连接档案，支持 SSH 密码和私钥登录。可用 Android Keystore 加密保存密码及私钥。
