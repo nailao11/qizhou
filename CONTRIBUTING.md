@@ -16,20 +16,9 @@
 
 ## 正式版发布
 
-### 签名配置
+1. 递增 `app/build.gradle` 中的 `versionCode` 并更新 `versionName`。在 `CHANGELOG.md` 中用同一版本号建立二级标题。
+2. 从目标提交的 **Android release build** 工作流下载 `qizhou-release-unsigned`。解压后，在持有发布密钥的本地环境使用 Android Build Tools 的 `apksigner` 签名并验证 APK。
+3. 使用同一提交创建 `v<versionName>` 正式版。附件应包含 `qizhou-v<versionName>.apk` 及对应的 `.sha256` 文件。发布说明取自更新记录中的对应版本。
+4. 核对发布页的附件与本地校验值。有上一正式版时，验证更新提示和覆盖安装。
 
-首次发版前，使用 Android Studio 创建发布密钥库并离线备份。在 GitHub 仓库的 `release` 环境中配置以下 Secrets。后续正式版沿用同一签名密钥。
-
-| 名称 | 内容 |
-| --- | --- |
-| `ANDROID_KEYSTORE_BASE64` | 经 Base64 编码的密钥库文件 |
-| `ANDROID_STORE_PASSWORD` | 密钥库密码 |
-| `ANDROID_KEY_ALIAS` | 签名密钥别名 |
-| `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
-
-### 版本与发布
-
-1. 递增 `app/build.gradle` 中的 `versionCode`，并设置三段式 `versionName`。
-2. 在 `CHANGELOG.md` 中添加与 `versionName` 完全一致的二级标题，例如 `## 0.4.0`。该节正文将作为 GitHub Release 的更新说明，并展示在应用的更新弹窗中。
-3. 在通过检查的提交上创建并推送对应标签，例如 `v0.4.0`。标签触发 `Signed Android release` 工作流，执行测试、Lint、构建和签名校验。
-4. 在发布页核对 APK、SHA-256 校验文件和更新说明。有上一正式版时，验证应用内更新提示及覆盖安装。
+发布密钥由维护者离线保管。后续正式版本须沿用首次发布的签名证书。
