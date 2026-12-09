@@ -87,6 +87,14 @@ public final class MainActivity extends Activity {
     private SshService service;
     private boolean bound;
     private boolean resumed;
+    private final ReleaseUpdates updates = new ReleaseUpdates(this);
+
+    void checkUpdates(boolean manual) { updates.check(manual); }
+
+    boolean canShowUpdate() {
+        return resumed && !isFinishing() && !isDestroyed() && fingerprintDialog == null;
+    }
+
     private boolean visible;
     private boolean showingTerminal;
     private boolean showingSettings;
@@ -168,6 +176,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         refresh();
+        checkUpdates(false);
     }
 
     @Override protected void onPause() {
