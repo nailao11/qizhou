@@ -1,17 +1,15 @@
-name: Signed Android release
+name: Android release build
 on:
+  workflow_dispatch:
   push:
-    tags: ['v*.*.*']
+    branches: [main, 'release-build/**']
 
 permissions:
   contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -22,33 +20,10 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platforms;android-35 build-tools;35.0.0"
-      - name: Check tag and extract release notes
-        run: |
-          version=$(sed -n "s/^ *versionName '\([^']*\)'/\1/p" app/build.gradle)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]]
-          awk -v section="## $version" '/^## / { active = ($0 == section); next } active && NF' CHANGELOG.md > "$RUNNER_TEMP/notes"
-          test -s "$RUNNER_TEMP/notes"
-      - name: Check and build
+      - name: Test and build release
         run: ./gradlew --no-daemon testReleaseUnitTest lintRelease assembleRelease
-      - name: Sign and verify APK
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          umask 077
-          key="$RUNNER_TEMP/release.jks"
-          trap 'rm -f "$key"' EXIT
-          printf '%s' "${KEYSTORE:?Missing release keystore}" | base64 -d > "$key"
-          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          apk="qizhou-${GITHUB_REF_NAME}.apk"
-          "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$apk" app/build/outputs/apk/release/app-release-unsigned.apk
-          "$signer" verify --verbose --print-certs "$apk"
-          sha256sum "$apk" > "$apk.sha256"
-      - name: Publish APK and checksum
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          apk="qizhou-${GITHUB_REF_NAME}.apk"
-          gh release create "$GITHUB_REF_NAME" "$apk" "$apk.sha256" --verify-tag --title "栖舟 $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qizhou-release-unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
