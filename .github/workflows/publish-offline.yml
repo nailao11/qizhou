@@ -1,0 +1,49 @@
+name: Publish signed APK
+on:
+  push:
+    branches: ['publish/v0.4.0-offline']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      APK: qizhou-v0.4.0.apk
+      SOURCE: f2f5513788f06697c26ebc5ac1b3e7edc5a55554
+      APK_SHA256: cdffd9d4adae3a4851e0e1a6496356f271a520cbbd32ef54bc1e081e16be37dd
+      PUBLIC_CERT: 41ef7aa8ce54dfadf67937d6a1fe88215e726a6bedb4cf2f04e3236e868ffa64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore locally signed release package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 48382636125 -n qizhou-release-unsigned -D "$RUNNER_TEMP/input"
+          mkdir "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          cp "$RUNNER_TEMP/input/app-release-unsigned.apk" "$APK"
+          git init -q
+          git apply --binary "$GITHUB_WORKSPACE/release-material/signature.patch"
+          echo "$APK_SHA256  $APK" | sha256sum --check
+          sha256sum "$APK" > "$APK.sha256"
+      - name: Verify release signature and version
+        run: |
+          cd "$RUNNER_TEMP/package"
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          "$signer" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/certificate"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $PUBLIC_CERT" "$RUNNER_TEMP/certificate"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/manifest"
+          grep -F "package: name='com.anqu.ssh' versionCode='7' versionName='0.4.0'" "$RUNNER_TEMP/manifest"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/manifest"; then exit 1; fi
+      - name: Publish v0.4.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/package"
+          gh release create v0.4.0 "$APK" "$APK.sha256" --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --latest --title "栖舟 0.4.0" --notes-file "$GITHUB_WORKSPACE/release-material/notes.md"
