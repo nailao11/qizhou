@@ -22,7 +22,7 @@ final class ReleaseUpdates {
     private final MainActivity activity;
     private boolean busy;
     private boolean requested;
-    private String status = "自动检查间隔为 24 小时，也可随时手动检查。";
+    private String status = "点击上方按钮检查正式版本。";
     private java.lang.ref.WeakReference<android.widget.TextView> label =
         new java.lang.ref.WeakReference<>(null);
     private Runnable pending;
@@ -49,6 +49,7 @@ final class ReleaseUpdates {
 
     void check(boolean manual) {
         SharedPreferences prefs = activity.getSharedPreferences("updates", 0);
+        if (!manual && !prefs.getBoolean("auto", true)) return;
         long now = System.currentTimeMillis();
         long elapsed = now - prefs.getLong("checked", 0);
         if (!manual && elapsed >= 0 && elapsed < 86400000L) return;
@@ -84,11 +85,16 @@ final class ReleaseUpdates {
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
-                    String reason = error instanceof java.net.SocketTimeoutException
+                    String reason = error instanceof java.net.UnknownHostException ? "无法解析 GitHub 地址"
+                        : error instanceof java.net.ConnectException ? "无法连接 GitHub"
+                        : error instanceof javax.net.ssl.SSLException ? "安全连接失败"
+                        : error instanceof IllegalArgumentException ? "发布版本号格式异常"
+                        : ("HTTP 403".equals(error.getMessage()) || "HTTP 429".equals(error.getMessage())) ? "GitHub 请求受限"
+                        : error instanceof java.net.SocketTimeoutException
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
                     report(reason + "，点击「检查更新」重试。");
-                    if (activity.canShowUpdate() && feedback) {
+                    if (feedback && activity.canShowUpdate()) {
                         new QizhouDialog(activity, reason)
                             .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
                             .action("关闭", false, null)
@@ -132,8 +138,8 @@ final class ReleaseUpdates {
         HttpURLConnection connection = (HttpURLConnection) new URL(API).openConnection();
         try {
             connection.setUseCaches(false);
-            connection.setConnectTimeout(6000);
-            connection.setReadTimeout(6000);
+            connection.setConnectTimeout(10000);
+            connection.setReadTimeout(10000);
             connection.setRequestProperty("User-Agent", "Qizhou-Android");
             int status = connection.getResponseCode();
             if (status == 404) return null;

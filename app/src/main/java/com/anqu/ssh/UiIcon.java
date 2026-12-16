@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -17,7 +17,7 @@ final class UiIcon extends Drawable {
     UiIcon(Kind kind, int color) {
         this.kind = kind;
         paint.setColor(color);
-        paint.setStrokeWidth(1.8f);
+        paint.setStrokeWidth(1.7f);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStyle(Paint.Style.STROKE);
@@ -28,6 +28,50 @@ final class UiIcon extends Drawable {
         canvas.translate(getBounds().left, getBounds().top);
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         switch (kind) {
+            case KEYBOARD -> {
+                canvas.drawRoundRect(2,5,22,19,3,3,paint);
+                for (int y : new int[]{9,12})
+                    for (int x=6; x<=18; x+=4) canvas.drawPoint(x,y,paint);
+                line(canvas,8,15,16,15);
+            }
+            case PASTE -> {
+                canvas.drawRoundRect(8,2,16,7,2,2,paint);
+                line(canvas,7,5,5,5,5,21,19,21,19,5,17,5);
+                line(canvas,9,12,15,12);
+                line(canvas,9,16,13,16);
+            }
+            case SERVER -> {
+                for (int y = 4; y <= 14; y += 10) {
+                    canvas.drawRoundRect(2, y, 22, y + 6, 2, 2, paint);
+                    line(canvas, 6, y+3, 9, y+3);
+                    canvas.drawPoint(18, y+3, paint);
+                }
+            }
+            case STAR -> line(canvas,12,2,15,8.5f,22,9.5f,17,14.5f,18,21,12,18,6,21,7,14.5f,2,9.5f,9,8.5f,12,2);
+            case COPY -> {
+                canvas.drawRoundRect(3,8,16,21,3,3,paint);
+                line(canvas,8,5,8,3,21,3,21,16,19,16);
+            }
+            case INFO -> {
+                canvas.drawCircle(12,12,9,paint);
+                line(canvas,12,11,12,16);
+                canvas.drawPoint(12,7.5f,paint);
+            }
+            case SCREEN -> {
+                canvas.drawRoundRect(2,4,22,17,2,2,paint);
+                line(canvas,8,21,16,21);
+                line(canvas,12,17,12,21);
+            }
+            case BELL -> {
+                path.reset();
+                path.moveTo(4,17);
+                path.cubicTo(8,12,3,4,12,4);
+                path.cubicTo(21,4,16,12,20,17);
+                path.close();
+                canvas.drawPath(path,paint);
+                line(canvas,11,21,13,21);
+                line(canvas,12,2,12,4);
+            }
             case BACK -> { line(canvas, 11, 6, 5, 12, 11, 18); line(canvas, 5, 12, 20, 12); }
             case FORWARD -> line(canvas, 9, 6, 15, 12, 9, 18);
             case SETTINGS -> {
@@ -42,15 +86,31 @@ final class UiIcon extends Drawable {
             }
             case MORE -> { dot(canvas, 6); dot(canvas, 12); dot(canvas, 18); }
             case FOLDER -> line(canvas, 3, 7, 3, 19, 21, 19, 21, 8, 12, 8, 10, 5, 3, 5, 3, 7);
-            case FILE -> {
+            case FILE, CODE, LOG, IMAGE, ARCHIVE -> {
                 line(canvas, 6, 3, 14, 3, 19, 8, 19, 21, 6, 21, 6, 3);
                 line(canvas, 14, 3, 14, 8, 19, 8);
-                line(canvas, 10, 15, 15, 15);
+                if (kind == Kind.CODE) {
+                    line(canvas,11,12,9,14,11,16);
+                    line(canvas,14,12,16,14,14,16);
+                } else if (kind == Kind.IMAGE) {
+                    line(canvas,8,17,11,13,14,16,16,14);
+                    canvas.drawPoint(15,11,paint);
+                } else if (kind == Kind.ARCHIVE) {
+                    for (int y=7; y<=16; y+=3) canvas.drawPoint(10,y,paint);
+                } else {
+                    line(canvas,9,13,16,13);
+                    line(canvas,9,16,kind == Kind.LOG ? 16 : 13,16);
+                }
             }
             case LINK -> {
-                line(canvas, 12, 7, 17, 7, 20, 10, 20, 14, 17, 17, 12, 17);
-                line(canvas, 12, 7, 7, 7, 4, 10, 4, 14, 7, 17, 12, 17);
-                line(canvas, 9, 12, 15, 12);
+                canvas.rotate(-45,12,12);
+                canvas.drawArc(1,8,9,16,90,180,false,paint);
+                canvas.drawArc(15,8,23,16,-90,180,false,paint);
+                for(int y=8;y<=16;y+=8) {
+                    line(canvas,5,y,10,y);
+                    line(canvas,14,y,19,y);
+                }
+                line(canvas,8,12,16,12);
             }
             case SELECT -> {
                 canvas.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
@@ -84,7 +144,8 @@ final class UiIcon extends Drawable {
             }
             case EDIT -> line(canvas, 5, 15, 16, 4, 20, 8, 9, 19, 4, 20, 5, 15);
             case TERMINAL -> {
-                line(canvas, 5, 7, 10, 12, 5, 17); line(canvas, 12, 17, 19, 17);
+                canvas.drawRoundRect(2,4,22,20,3,3,paint);
+                line(canvas,6,9,9,12,6,15); line(canvas,12,15,17,15);
             }
             case CLOSE -> { line(canvas, 6, 6, 18, 18); line(canvas, 18, 6, 6, 18); }
         }

@@ -40,12 +40,12 @@ tap("添加服务器")
 capture("server", "服务器地址")
 adb("shell", "input", "keyevent", "4")
 tap("应用设置")
-capture("settings", "终端字号")
-
-# Exercise the manual check even when startup has already checked for updates.
-width, height = map(int, re.findall(rb"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
-adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
-    str(width // 2), str(height // 5), "280")
+capture("settings", "终端设置")
+tap("终端设置")
+capture("terminal-preview", "终端字号")
+adb("shell", "input", "keyevent", "4")
+tap("关于栖舟")
+capture("about", "检查更新")
 tap("检查更新")
 deadline = time.monotonic() + 35
 while time.monotonic() < deadline:

@@ -91,7 +91,7 @@ final class FilePage implements AutoCloseable {
         LinearLayout title = activity.pageHeader(root, "文件管理", activity::leaveFiles);
         folderBar = activity.column();
         folderBar.setPadding(activity.dp(13), activity.dp(9), activity.dp(13), activity.dp(10));
-        folderBar.setBackground(activity.surface(0xff213a34, MainActivity.BORDER, 14));
+        folderBar.setBackground(activity.surface(0xff172433, MainActivity.BORDER, 14));
         TextView server = activity.text(profile.title() + " · " +
             (profile.protocol() == ServerProfiles.Protocol.SSH ? "SFTP" : profile.protocol().label),
             12, MainActivity.ACCENT, true);
@@ -147,7 +147,7 @@ final class FilePage implements AutoCloseable {
 
         selectionBar = activity.column();
         selectionBar.setPadding(activity.dp(16), activity.dp(9), activity.dp(16), activity.dp(11));
-        selectionBar.setBackgroundColor(0xff20362f);
+        selectionBar.setBackgroundColor(0xff1c2b3d);
         selectionCount = activity.text("", 13, MainActivity.ACCENT, true);
         activity.add(selectionBar, selectionCount, 0);
         LinearLayout buttons = new LinearLayout(activity);
@@ -296,6 +296,16 @@ final class FilePage implements AutoCloseable {
         if (different) rows.setSelection(0);
     }
 
+    private static UiIcon.Kind fileType(String name) {
+        return switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT)) {
+            case "json", "js", "java", "py", "xml", "sh", "kt", "css", "html" -> UiIcon.Kind.CODE;
+            case "zip", "gz", "tar", "7z", "rar" -> UiIcon.Kind.ARCHIVE;
+            case "png", "jpg", "jpeg", "webp", "gif" -> UiIcon.Kind.IMAGE;
+            case "log" -> UiIcon.Kind.LOG;
+            default -> UiIcon.Kind.FILE;
+        };
+    }
+
     private final class FolderAdapter extends BaseAdapter {
         @Override public int getCount() { return entries.size(); }
         @Override public RemoteFiles.Entry getItem(int index) { return entries.get(index); }
@@ -334,17 +344,17 @@ final class FilePage implements AutoCloseable {
             activity.add(labels, detail, 2);
             menu = activity.iconButton(UiIcon.Kind.MORE, "操作", null);
             menu.setFocusable(false);
-            addView(menu, new LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)));
+            addView(menu, new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
         }
 
         void bind(RemoteFiles.Entry item) {
             boolean checked = selected.containsKey(item.name());
             UiIcon.Kind kind = checked ? UiIcon.Kind.CHECK : item.directory() ? UiIcon.Kind.FOLDER
-                : item.link() ? UiIcon.Kind.LINK : UiIcon.Kind.FILE;
-            fileIcon.setImageDrawable(new UiIcon(kind, checked ? 0xff10261f : MainActivity.ACCENT));
-            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : 0xff233a32, 0xff314940, 11));
-            setBackground(activity.surface(checked ? 0xff233d34 : MainActivity.PANEL,
-                checked ? 0xff629e85 : MainActivity.BORDER, 12));
+                : item.link() ? UiIcon.Kind.LINK : fileType(item.name());
+            fileIcon.setImageDrawable(new UiIcon(kind, checked ? 0xff0b1927 : MainActivity.ACCENT));
+            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : 0xff182635, 0xff233446, 11));
+            setBackground(activity.surface(checked ? 0xff193043 : MainActivity.PANEL,
+                checked ? 0xff5197bd : MainActivity.BORDER, 12));
             name.setText(item.name());
             detail.setText(item.directory() ? "文件夹" : item.link() ? "链接" : size(item.bytes()));
             setOnClickListener(view -> {
