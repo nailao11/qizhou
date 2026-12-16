@@ -89,6 +89,8 @@ public final class MainActivity extends Activity {
     private boolean resumed;
     private final ReleaseUpdates updates = new ReleaseUpdates(this);
 
+    void bindUpdateStatus(TextView view) { updates.bind(view); }
+
     void checkUpdates(boolean manual) { updates.check(manual); }
 
     boolean canShowUpdate() {
@@ -176,6 +178,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         refresh();
+        updates.showPending();
         checkUpdates(false);
     }
 
@@ -247,27 +250,84 @@ public final class MainActivity extends Activity {
         TextView servers = text("服务器", 19, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) servers.setAccessibilityHeading(true);
         add(page, servers, 23);
-        if (profiles.all().isEmpty()) {
-            TextView empty = text("暂无服务器", 15, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setMinHeight(dp(84));
-            empty.setBackground(surface(PANEL, BORDER, 15));
-            add(page, empty, 12);
+        var saved = profiles.all();
+        if (saved.isEmpty()) {
+            LinearLayout welcome = column();
+            welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
+            welcome.setBackground(surface(PANEL, BORDER, 16));
+            add(welcome, text("暂无服务器", 17, TEXT, true), 0);
+            add(welcome, text("点击上方「添加服务器」，填写地址和用户名。保存后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
+            add(page, welcome, 12);
+        } else {
+            servers.setText("服务器 · " + saved.size());
+            LinearLayout results = column();
+            if (saved.size() > 1) {
+                LinearLayout bar = new LinearLayout(this);
+                bar.setGravity(Gravity.CENTER_VERTICAL);
+                EditText search = new EditText(this);
+                search.setSingleLine(true);
+                search.setHint("搜索名称、地址、用户或协议");
+                search.setContentDescription("搜索服务器");
+                search.setTextSize(14);
+                search.setTextColor(TEXT);
+                search.setHintTextColor(MUTED);
+                search.setSaveEnabled(false);
+                search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+                styleInput(search);
+                bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
+                Button clear = button("清空", false);
+                clear.setVisibility(View.GONE);
+                clear.setOnClickListener(v -> search.setText(""));
+                LinearLayout.LayoutParams clearSize = new LinearLayout.LayoutParams(-2, -2);
+                clearSize.leftMargin = dp(8);
+                bar.addView(clear, clearSize);
+                add(page, bar, 12);
+                TextView none = text("没有匹配的服务器，试试地址或用户名", 14, MUTED, false);
+                none.setGravity(Gravity.CENTER);
+                none.setVisibility(View.GONE);
+                add(page, none, 24);
+                java.util.List<String> index = new java.util.ArrayList<>();
+                for (Profile p : saved) {
+                    index.add((p.title() + " " + p.user() + "@" + p.address() + " "
+                        + p.protocol().label).toLowerCase(java.util.Locale.ROOT));
+                }
+                search.addTextChangedListener(new android.text.TextWatcher() {
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                    public void afterTextChanged(android.text.Editable value) {
+                        String query = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
+                        int matches = 0;
+                        for (int i = 0; i < index.size(); i++) {
+                            boolean visible = index.get(i).contains(query);
+                            results.getChildAt(i).setVisibility(visible ? View.VISIBLE : View.GONE);
+                            if (visible) matches++;
+                        }
+                        servers.setText("服务器 · " + matches + (query.isEmpty() ? "" : " / " + saved.size()));
+                        clear.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
+                        none.setVisibility(matches == 0 ? View.VISIBLE : View.GONE);
+                    }
+                });
+            }
+            for (Profile profile : saved) add(results, serverCard(profile), 12);
+            add(page, results, 0);
         }
-        for (Profile profile : profiles.all()) add(page, serverCard(profile), 10);
         root.requestFocus();
     }
 
     private View serverCard(Profile profile) {
         LinearLayout card = column();
-        card.setPadding(dp(13), dp(8), dp(13), dp(12));
+        card.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.setBackground(surface(PANEL, BORDER, 15));
         LinearLayout heading = new LinearLayout(this);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout information = column();
         heading.addView(information, new LinearLayout.LayoutParams(0, -2, 1));
         add(information, text(profile.title(), 17, TEXT, true), 0);
-        add(information, text(profile.user() + "@" + profile.address(), 13, MUTED, false), 3);
+        TextView address = text(profile.user() + "@" + profile.address(), 14, MUTED, false);
+        address.setTextDirection(View.TEXT_DIRECTION_LTR);
+        address.setTextIsSelectable(true);
+        add(information, address, 5);
         add(information, text(profile.protocol().label + (profile.hasSavedLogin() ? " · 凭据已保存" : ""),
             12, ACCENT, false), 5);
         ImageButton menu = iconButton(UiIcon.Kind.MORE, profile.title() + "的设置", () ->
@@ -724,7 +784,7 @@ public final class MainActivity extends Activity {
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             showHome();
         });
-        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(42), dp(44));
+        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(42), dp(48));
         backPlace.rightMargin = dp(8);
         header.addView(back, backPlace);
         LinearLayout status = column();
@@ -1041,6 +1101,15 @@ public final class MainActivity extends Activity {
         keyName = null;
     }
 
+    private void styleInput(EditText input) {
+        input.setMinHeight(dp(48));
+        input.setPadding(dp(12), dp(9), dp(12), dp(9));
+        android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, surface(0xff18332b, ACCENT, 12));
+        background.addState(new int[0], surface(BG, BORDER, 12));
+        input.setBackground(background);
+    }
+
     EditText field(LinearLayout parent, String title, String hint, int type, String value) {
         TextView label = text(title, 13, MUTED, true);
         add(parent, label, 6);
@@ -1054,10 +1123,9 @@ public final class MainActivity extends Activity {
         edit.setText(value);
         edit.setTag(label);
         edit.setContentDescription(title);
-        edit.setPadding(dp(10), 0, dp(10), 0);
-        edit.setBackground(surface(BG, BORDER, 9));
+        styleInput(edit);
         edit.setSaveEnabled(false);
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, dp(43));
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
         place.topMargin = dp(4);
         parent.addView(edit, place);
         return edit;
@@ -1127,8 +1195,8 @@ public final class MainActivity extends Activity {
         button.setSingleLine(true);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
         button.setTextSize(14);
-        button.setMinHeight(dp(44));
-        button.setMinimumHeight(dp(44));
+        button.setMinHeight(dp(48));
+        button.setMinimumHeight(dp(48));
         button.setPadding(dp(10), 0, dp(10), 0);
         int active = primary ? 0xff10251d : TEXT;
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
