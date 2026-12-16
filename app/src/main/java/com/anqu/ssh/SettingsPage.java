@@ -52,7 +52,7 @@ final class SettingsPage {
         entry(tools, UiIcon.Kind.TERMINAL, "终端设置", preferences.terminalSize() + " sp", this::terminal);
         entry(tools, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
         LinearLayout network = section("连接与系统");
-        entry(network, UiIcon.Kind.LINK, "连接设置", "新服务器默认值", this::connections);
+        entry(network, UiIcon.Kind.LINK, "连接设置", "默认参数", this::connections);
         entry(network, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
         entry(section("应用"), UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
     }
@@ -147,7 +147,7 @@ final class SettingsPage {
         TextView label = activity.text(title, 15, MainActivity.TEXT, true);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         TextView detail = activity.text(value == null ? "" : value.get(), 14, MainActivity.MUTED, false);
-        detail.setMaxEms(6);
+        detail.setMaxEms(7);
         detail.setGravity(Gravity.END);
         if (value != null) detail.setTextColor(MainActivity.ACCENT);
         row.addView(detail);

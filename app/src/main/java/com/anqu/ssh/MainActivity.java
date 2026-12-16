@@ -227,8 +227,9 @@ public final class MainActivity extends Activity {
         masthead.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         masthead.addView(iconButton(UiIcon.Kind.PLUS, "添加服务器", () -> showEditor(null, false)),
             new LinearLayout.LayoutParams(dp(48), dp(48)));
-        masthead.addView(iconButton(UiIcon.Kind.SETTINGS, "应用设置", this::showSettings),
-            new LinearLayout.LayoutParams(dp(48), dp(48)));
+        LinearLayout.LayoutParams gear = new LinearLayout.LayoutParams(dp(48), dp(48));
+        gear.setMarginStart(dp(8));
+        masthead.addView(iconButton(UiIcon.Kind.SETTINGS, "应用设置", this::showSettings), gear);
         add(page, masthead, 0);
         homeResume = button("", false);
         homeResume.setOnClickListener(view -> {
