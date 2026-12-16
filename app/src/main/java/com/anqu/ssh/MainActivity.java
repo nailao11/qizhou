@@ -89,6 +89,8 @@ public final class MainActivity extends Activity {
     private boolean resumed;
     private final ReleaseUpdates updates = new ReleaseUpdates(this);
 
+    void bindUpdateStatus(TextView view) { updates.bind(view); }
+
     void checkUpdates(boolean manual) { updates.check(manual); }
 
     boolean canShowUpdate() {
@@ -176,6 +178,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         resumed = true;
         refresh();
+        updates.showPending();
         checkUpdates(false);
     }
 

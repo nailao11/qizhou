@@ -22,6 +22,28 @@ final class ReleaseUpdates {
     private final MainActivity activity;
     private boolean busy;
     private boolean requested;
+    private String status = "自动检查间隔为 24 小时，也可随时手动检查。";
+    private java.lang.ref.WeakReference<android.widget.TextView> label =
+        new java.lang.ref.WeakReference<>(null);
+    private Runnable pending;
+
+    void bind(android.widget.TextView view) {
+        label = new java.lang.ref.WeakReference<>(view);
+        view.setText(status);
+    }
+
+    private void report(String message) {
+        status = message;
+        android.widget.TextView view = label.get();
+        if (view != null) view.setText(message);
+    }
+
+    void showPending() {
+        if (pending == null || !activity.canShowUpdate()) return;
+        Runnable display = pending;
+        pending = null;
+        display.run();
+    }
 
     ReleaseUpdates(MainActivity activity) { this.activity = activity; }
 
@@ -30,10 +52,11 @@ final class ReleaseUpdates {
         long now = System.currentTimeMillis();
         long elapsed = now - prefs.getLong("checked", 0);
         if (!manual && elapsed >= 0 && elapsed < 86400000L) return;
+        if (manual) report("正在检查更新…");
         requested |= manual;
         if (busy) return;
         busy = true;
-        if (manual) toast("正在检查更新…");
+        if (!manual) report("正在自动检查更新…");
         new Thread(() -> {
             try {
                 JSONObject release = latest();
@@ -45,20 +68,32 @@ final class ReleaseUpdates {
                     throw new IOException("Missing APK");
                 String notes = newer ? release.optString("body", "").trim() : "";
                 activity.runOnUiThread(() -> {
-                    boolean feedback = finish();
-                    if (!activity.canShowUpdate()) return;
+                    finish();
                     prefs.edit().putLong("checked", now).apply();
                     if (newer) {
-                        new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
+                        report("发现新版本 " + tag + "，可前往发布页下载。");
+                        pending = () -> new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
                             .message(notes.isEmpty() ? "前往发布页查看新版并下载安装包。" : notes)
                             .action("稍后", false, null)
                             .action("查看新版", true, () -> open(tag)).show();
-                    } else if (feedback) toast(release == null ? "暂时没有正式发布的版本" : "已是最新版本");
+                        showPending();
+                    } else {
+                        report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
+                    }
                 });
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
-                    if (activity.canShowUpdate() && feedback) toast("暂时无法检查更新，请稍后重试");
+                    String reason = error instanceof java.net.SocketTimeoutException
+                        ? "连接超时" : "Missing APK".equals(error.getMessage())
+                        ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
+                    report(reason + "，点击「检查更新」重试。");
+                    if (activity.canShowUpdate() && feedback) {
+                        new QizhouDialog(activity, reason)
+                            .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
+                            .action("关闭", false, null)
+                            .action("查看发布页", true, () -> open(null)).show();
+                    }
                 });
             }
         }, "qizhou-release-check").start();
@@ -96,6 +131,7 @@ final class ReleaseUpdates {
     private static JSONObject latest() throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(API).openConnection();
         try {
+            connection.setUseCaches(false);
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(6000);
             connection.setRequestProperty("User-Agent", "Qizhou-Android");
@@ -119,7 +155,7 @@ final class ReleaseUpdates {
 
     private void open(String tag) {
         try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES + tag)));
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(tag == null ? "https://github.com/nailao11/qizhou/releases" : RELEASES + tag)));
         } catch (ActivityNotFoundException missing) {
             toast("请用浏览器打开栖舟的 GitHub 发布页");
         }

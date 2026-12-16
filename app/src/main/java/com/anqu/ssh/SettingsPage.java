@@ -45,8 +45,16 @@ final class SettingsPage {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, activity.getPackageName())));
 
         LinearLayout about = section("关于栖舟");
-        row(about, "版本", this::version, null);
+        TextView versionBadge = activity.text("栖舟  ·  v" + version(), 18, MainActivity.ACCENT, true);
+        versionBadge.setPadding(activity.dp(12), activity.dp(12), activity.dp(12), activity.dp(12));
+        versionBadge.setBackground(activity.surface(0xff18332b, MainActivity.BORDER, 12));
+        activity.add(about, versionBadge, 10);
         row(about, "检查更新", null, refresh -> activity.checkUpdates(true));
+        TextView status = activity.text("", 13, MainActivity.MUTED, false);
+        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        status.setPadding(0, 0, 0, activity.dp(12));
+        activity.bindUpdateStatus(status);
+        activity.add(about, status, 0);
         row(about, "源代码与许可证", null,
             refresh -> activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPOSITORY))));
     }
@@ -64,11 +72,14 @@ final class SettingsPage {
 
     private void row(LinearLayout parent, String title, TextValue value, RowAction action) {
         LinearLayout row = new LinearLayout(activity);
-        row.setMinimumHeight(activity.dp(49));
+        row.setMinimumHeight(activity.dp(54));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = activity.text(title, 15, MainActivity.TEXT, true);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         TextView detail = activity.text(value == null ? "" : value.get(), 14, MainActivity.MUTED, false);
+        detail.setMaxEms(9);
+        detail.setGravity(Gravity.END);
+        if (value != null) detail.setTextColor(MainActivity.ACCENT);
         row.addView(detail);
         if (action != null) {
             activity.applySelectableBackground(row);
@@ -82,6 +93,11 @@ final class SettingsPage {
             space.setMarginStart(activity.dp(7));
             row.addView(arrow, space);
         }
+        if (parent.getChildCount() > 0 && !"检查更新".equals(title)) {
+            android.view.View divider = new android.view.View(activity);
+            divider.setBackgroundColor(MainActivity.BORDER);
+            parent.addView(divider, new LinearLayout.LayoutParams(-1, 1));
+        }
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
@@ -91,7 +107,7 @@ final class SettingsPage {
         control.setTextColor(MainActivity.TEXT);
         control.setTextSize(15);
         control.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        control.setMinimumHeight(activity.dp(47));
+        control.setMinimumHeight(activity.dp(52));
         control.setChecked(checked);
         control.setOnCheckedChangeListener((button, enabled) -> action.run(enabled));
         activity.add(parent, control, 1);
