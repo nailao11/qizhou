@@ -252,7 +252,7 @@ public final class MainActivity extends Activity {
             LinearLayout welcome = column();
             welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
             welcome.setBackground(surface(PANEL, BORDER, 16));
-            add(welcome, text("添加第一台服务器", 17, TEXT, true), 0);
+            add(welcome, text("暂无服务器", 17, TEXT, true), 0);
             add(welcome, text("点击上方「添加服务器」，填写地址和用户名。保存后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
             add(page, welcome, 12);
         } else {
