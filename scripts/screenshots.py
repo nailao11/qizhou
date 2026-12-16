@@ -41,3 +41,22 @@ capture("server", "服务器地址")
 adb("shell", "input", "keyevent", "4")
 tap("应用设置")
 capture("settings", "终端字号")
+
+# Exercise the manual check even when startup has already checked for updates.
+width, height = map(int, re.findall(rb"(\d+)x(\d+)", adb("shell", "wm", "size"))[-1])
+adb("shell", "input", "swipe", str(width // 2), str(height * 4 // 5),
+    str(width // 2), str(height // 5), "280")
+tap("检查更新")
+deadline = time.monotonic() + 35
+while time.monotonic() < deadline:
+    adb("shell", "uiautomator", "dump", "/sdcard/qizhou-ui.xml")
+    root = ET.fromstring(adb("exec-out", "cat", "/sdcard/qizhou-ui.xml"))
+    labels = [node.get("text", "") for node in root.iter("node")]
+    if any(label.startswith(("已是最新版本", "暂无正式版本", "发现新版本"))
+           or label.endswith("可更新") or label == "查看发布页"
+           or "点击「检查更新」重试" in label for label in labels):
+        (out / "update.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        break
+    time.sleep(0.5)
+else:
+    raise RuntimeError("Manual update check did not show a result")
