@@ -761,10 +761,8 @@ public final class MainActivity extends Activity {
     }
 
     void applySelectableBackground(View view) {
-        android.util.TypedValue value = new android.util.TypedValue();
-        if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, value, true)) {
-            view.setBackgroundResource(value.resourceId);
-        }
+        view.setBackground(new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(0x2582dafa), null, surface(0xffffffff, 0xffffffff, 13)));
     }
 
     LinearLayout pageHeader(LinearLayout parent, String label, Runnable leave) {
@@ -774,7 +772,7 @@ public final class MainActivity extends Activity {
         title.setGravity(Gravity.CENTER_VERTICAL);
         ImageButton back = iconButton(UiIcon.Kind.BACK, "返回", leave);
         title.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView name = text(label, 23, TEXT, true);
+        TextView name = text(label, 20, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         LinearLayout.LayoutParams namePlace = new LinearLayout.LayoutParams(0, -2, 1);
         namePlace.leftMargin = dp(12);
@@ -1203,7 +1201,7 @@ public final class MainActivity extends Activity {
         ImageButton button = new ImageButton(this);
         button.setPadding(dp(14), dp(14), dp(14), dp(14));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(0x4674d4fc), surface(0xff171c24, 0xff171c24, 14), null));
+            ColorStateList.valueOf(0x3082dafa), null, surface(0xffffffff, 0xffffffff, 24)));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(new UiIcon(icon, ACCENT));
         button.setContentDescription(label);
@@ -1233,7 +1231,7 @@ public final class MainActivity extends Activity {
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
             new int[]{0xff738195, active}));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? 0x400b3928 : 0x4080d8ff),
+            ColorStateList.valueOf(primary ? 0x24102638 : 0x2580d8ff),
             surface(primary ? ACCENT : PANEL, primary ? ACCENT : BORDER, 13), null));
         return button;
     }
