@@ -1,0 +1,70 @@
+name: Verify and publish signed APK
+on:
+  pull_request:
+    paths: ['distribution/*.json', '.github/workflows/publish.yml']
+  push:
+    branches: [main]
+    paths: ['distribution/*.json']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49905564544
+          name: qizhou-release-unsigned
+          path: unsigned
+      - name: Reattach offline APK signature and verify exact build
+        run: |
+          git diff --exit-code 611f73dd7691da9c78dc1483b4cc86f5a64c1b8c HEAD -- app gradle gradlew settings.gradle build.gradle
+          python3 - <<'PY'
+          import base64, hashlib, json, struct, pathlib
+          p = pathlib.Path
+          meta = json.loads(p('distribution/0.5.0.json').read_text())
+          apk = p('unsigned/app-release-unsigned.apk').read_bytes()
+          if hashlib.sha256(apk).hexdigest() != meta['unsigned']:
+              raise ValueError('Unexpected unsigned APK')
+          end = apk.rindex(b'PK\x05\x06')
+          offset = struct.unpack_from('<I', apk, end + 16)[0]
+          block = base64.b64decode(meta['signature'], validate=True)
+          data = apk[:offset] + block + apk[offset:end+16] + struct.pack('<I', offset + len(block)) + apk[end+20:]
+          if hashlib.sha256(data).hexdigest() != meta['signed']:
+              raise ValueError('Unexpected signed APK')
+          p('qizhou-v0.5.0.apk').write_bytes(data)
+          PY
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs qizhou-v0.5.0.apk > certificate.txt
+          cat certificate.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: 41ef7aa8ce54dfadf67937d6a1fe88215e726a6bedb4cf2f04e3236e868ffa64' certificate.txt
+          sha256sum qizhou-v0.5.0.apk > qizhou-v0.5.0.apk.sha256
+          awk '/^## 0.5.0$/{found=1;next} /^## /{if(found)exit} found' CHANGELOG.md > notes.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qizhou-signed
+          path: |
+            qizhou-v0.5.0.apk*
+            notes.md
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qizhou-signed
+      - name: Publish only after merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check qizhou-v0.5.0.apk.sha256
+          gh release create v0.5.0 qizhou-v0.5.0.apk qizhou-v0.5.0.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "栖舟 0.5.0" --notes-file notes.md
