@@ -60,12 +60,12 @@ public final class MainActivity extends Activity {
     private static final int KEY_PICKER = 101;
     private static final int NOTIFICATION_PERMISSION = 102;
     private static final int MAX_KEY_BYTES = 131_072;
-    static final int BG = 0xff111c1b;
-    static final int PANEL = 0xff1b2a27;
-    static final int BORDER = 0xff354943;
-    static final int TEXT = 0xfff0f3e7;
-    static final int MUTED = 0xffafc3b9;
-    static final int ACCENT = 0xffa6e3c5;
+    static final int BG = 0xff0d1015;
+    static final int PANEL = 0xff171c24;
+    static final int BORDER = 0xff293340;
+    static final int TEXT = 0xffedf3fa;
+    static final int MUTED = 0xff9faec0;
+    static final int ACCENT = 0xff82dafa;
     static final int DANGER = 0xffffb9ad;
     private static final int AMBER = 0xffffcd80;
     private static final int[] HEARTBEATS = AppPreferences.HEARTBEATS;
@@ -125,7 +125,7 @@ public final class MainActivity extends Activity {
     private TextView statusTitle;
     private TextView statusDetail;
     private Button terminalAction;
-    private Button pasteButton;
+    private ImageButton pasteButton;
     private TerminalView terminalView;
     private Button homeResume;
     private byte[] keyBytes;
@@ -219,28 +219,17 @@ public final class MainActivity extends Activity {
         LinearLayout page = scrollPage();
         LinearLayout masthead = new LinearLayout(this);
         masthead.setGravity(Gravity.CENTER_VERTICAL);
-        masthead.setPadding(dp(15), dp(12), dp(15), dp(12));
-        masthead.setBackground(surface(0xff213831, 0xff38564b, 20));
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_terminal);
-        icon.setBackground(surface(0xff205149, 0xff355950, 16));
-        icon.setClipToOutline(true);
-        masthead.addView(icon, new LinearLayout.LayoutParams(dp(65), dp(65)));
-        TextView title = text("栖舟", 31, TEXT, true);
-        title.setTypeface(Typeface.create("serif", Typeface.BOLD));
-        title.setLetterSpacing(0.12f);
-        LinearLayout.LayoutParams titlePlace = new LinearLayout.LayoutParams(0, -2, 1);
-        titlePlace.leftMargin = dp(14);
-        masthead.addView(title, titlePlace);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.drawable.qizhou_sail);
+        masthead.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView title = text("栖舟", 23, TEXT, true);
+        title.setPadding(dp(10), 0, 0, 0);
+        masthead.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        masthead.addView(iconButton(UiIcon.Kind.PLUS, "添加服务器", () -> showEditor(null, false)),
+            new LinearLayout.LayoutParams(dp(48), dp(48)));
         masthead.addView(iconButton(UiIcon.Kind.SETTINGS, "应用设置", this::showSettings),
-            new LinearLayout.LayoutParams(dp(46), dp(46)));
+            new LinearLayout.LayoutParams(dp(48), dp(48)));
         add(page, masthead, 0);
-
-        Button newServer = button("添加服务器", true);
-        addButtonIcon(newServer, UiIcon.Kind.PLUS, 0xff10251d);
-        newServer.setOnClickListener(view -> showEditor(null, false));
-        add(page, newServer, 20);
-
         homeResume = button("", false);
         homeResume.setOnClickListener(view -> {
             if (service != null && service.active()) showTerminal();
@@ -251,12 +240,17 @@ public final class MainActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 28) servers.setAccessibilityHeading(true);
         add(page, servers, 23);
         var saved = profiles.all();
+        var pins = getSharedPreferences("favorites", MODE_PRIVATE);
+        saved.sort(java.util.Comparator.comparing(p -> !pins.getBoolean(p.id(), false)));
         if (saved.isEmpty()) {
             LinearLayout welcome = column();
             welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
             welcome.setBackground(surface(PANEL, BORDER, 16));
             add(welcome, text("暂无服务器", 17, TEXT, true), 0);
-            add(welcome, text("点击上方「添加服务器」，填写地址和用户名。保存后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
+            add(welcome, text("添加连接后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
+            Button create = button("添加第一台服务器", true);
+            create.setOnClickListener(v -> showEditor(null, false));
+            add(welcome, create, 16);
             add(page, welcome, 12);
         } else {
             servers.setText("服务器 · " + saved.size());
@@ -317,34 +311,53 @@ public final class MainActivity extends Activity {
 
     private View serverCard(Profile profile) {
         LinearLayout card = column();
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
         card.setBackground(surface(PANEL, BORDER, 15));
-        LinearLayout heading = new LinearLayout(this);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout information = column();
-        heading.addView(information, new LinearLayout.LayoutParams(0, -2, 1));
-        add(information, text(profile.title(), 17, TEXT, true), 0);
-        TextView address = text(profile.user() + "@" + profile.address(), 14, MUTED, false);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(12), dp(4), dp(12));
+        applySelectableBackground(row);
+        boolean pinned = getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(profile.id(), false);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR : UiIcon.Kind.SERVER,
+            pinned ? AMBER : ACCENT));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        LinearLayout info = column();
+        info.setPadding(dp(12), 0, 0, 0);
+        add(info, text(profile.title(), 16, TEXT, true), 0);
+        TextView address = text(profile.user() + "@" + profile.address(), 13, MUTED, false);
         address.setTextDirection(View.TEXT_DIRECTION_LTR);
-        address.setTextIsSelectable(true);
-        add(information, address, 5);
-        add(information, text(profile.protocol().label + (profile.hasSavedLogin() ? " · 凭据已保存" : ""),
-            12, ACCENT, false), 5);
-        ImageButton menu = iconButton(UiIcon.Kind.MORE, profile.title() + "的设置", () ->
-            new QizhouDialog(this, profile.title())
-                .option("编辑服务器", UiIcon.Kind.EDIT, () -> showEditor(profile, false))
-                .option("移除服务器", UiIcon.Kind.TRASH, () -> confirmRemove(profile))
-                .action("关闭", false, null).show());
-        heading.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(44)));
-        card.addView(heading);
-
-        LinearLayout actions = new LinearLayout(this);
-        if (profile.protocol() == Protocol.SSH) {
-            addButtonIcon(addTool(actions, "终端", () -> openProfile(profile, false)), UiIcon.Kind.TERMINAL, ACCENT);
-        }
-        addButtonIcon(addTool(actions, "文件管理", () -> openProfile(profile, true)), UiIcon.Kind.FOLDER, ACCENT);
-        add(card, actions, 10);
+        address.setMaxLines(1);
+        address.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        add(info, address, 3);
+        add(info, text(profile.protocol().label + (pinned ? "  ·  已收藏" : ""), 12, ACCENT, false), 3);
+        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        row.setOnClickListener(v -> openProfile(profile, profile.protocol() != Protocol.SSH));
+        row.setOnLongClickListener(v -> { serverOptions(profile, pinned); return true; });
+        row.addView(iconButton(UiIcon.Kind.MORE, profile.title() + "的操作",
+            () -> serverOptions(profile, pinned)), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        card.addView(row);
         return card;
+    }
+
+    private void serverOptions(Profile profile, boolean pinned) {
+        QizhouDialog panel = new QizhouDialog(this, profile.title())
+            .message(profile.protocol().label + "  ·  " + profile.user() + "@" + profile.address()
+                + (profile.hasSavedLogin() ? "\n凭据已保存" : ""));
+        if (profile.protocol() == Protocol.SSH)
+            panel.option("打开终端", UiIcon.Kind.TERMINAL, () -> openProfile(profile, false));
+        panel.option("文件管理", UiIcon.Kind.FOLDER, () -> openProfile(profile, true))
+            .option(pinned ? "取消收藏" : "收藏并置顶", UiIcon.Kind.STAR, () -> {
+                getSharedPreferences("favorites", MODE_PRIVATE).edit().putBoolean(profile.id(), !pinned).apply();
+                showHome();
+            })
+            .option("复制主机地址", UiIcon.Kind.COPY, () -> {
+                getSystemService(android.content.ClipboardManager.class).setPrimaryClip(
+                    android.content.ClipData.newPlainText("主机地址", profile.host()));
+                if (android.os.Build.VERSION.SDK_INT < 33) toast("已复制主机地址");
+            })
+            .option("编辑服务器", UiIcon.Kind.EDIT, () -> showEditor(profile, false))
+            .option("移除服务器", UiIcon.Kind.TRASH, () -> confirmRemove(profile))
+            .action("关闭", false, null).show();
     }
 
     private void confirmRemove(Profile profile) {
@@ -353,6 +366,7 @@ public final class MainActivity extends Activity {
             .action("取消", false, null).destructive("移除", () -> {
                 try {
                     profiles.remove(profile);
+                    getSharedPreferences("favorites", MODE_PRIVATE).edit().remove(profile.id()).apply();
                     if (service != null && profile.id().equals(service.profileId()) && service.active()) {
                         service.stopConnection();
                     }
@@ -378,6 +392,7 @@ public final class MainActivity extends Activity {
         card.setBackground(surface(PANEL, BORDER, 15));
         add(page, card, 12);
 
+        add(card, text("连接信息", 16, ACCENT, true), 6);
         displayName = field(card, "显示名称", "例如 家用服务器（可留空）",
             InputType.TYPE_CLASS_TEXT, profile == null ? "" : profile.name());
         add(card, text("连接协议", 13, MUTED, true), 9);
@@ -388,7 +403,7 @@ public final class MainActivity extends Activity {
         protocol = selector(protocolLabels);
         protocol.setContentDescription("连接协议");
         protocol.setSelection(protocolValue.ordinal());
-        card.addView(protocol, new LinearLayout.LayoutParams(-1, dp(44)));
+        card.addView(protocol, new LinearLayout.LayoutParams(-1, dp(48)));
         TextView ftpNote = text("FTP 会以明文传送登录信息和文件。", 13, AMBER, false);
         ftpNote.setVisibility(protocolValue == Protocol.FTP ? View.VISIBLE : View.GONE);
         add(card, ftpNote, 2);
@@ -405,6 +420,7 @@ public final class MainActivity extends Activity {
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, profile == null ? "" : profile.host());
         port = field(portField, "端口", Integer.toString(protocolValue.port), InputType.TYPE_CLASS_NUMBER,
             Integer.toString(profile == null ? protocolValue.port : profile.port()));
+        add(card, text("身份认证", 16, ACCENT, true), 20);
         user = field(card, "用户名", "输入用户名", InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, profile == null ? "" : profile.user());
         secret = field(card, "密码", "输入密码", InputType.TYPE_CLASS_TEXT
@@ -452,7 +468,7 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < HEARTBEATS.length; i++) {
             if (HEARTBEATS[i] == currentHeartbeat) heartbeat.setSelection(i);
         }
-        interval.addView(heartbeat, new LinearLayout.LayoutParams(dp(100), dp(43)));
+        interval.addView(heartbeat, new LinearLayout.LayoutParams(dp(100), dp(48)));
         add(sshOptions, interval, 0);
 
         Button save = button("保存服务器", false);
@@ -729,11 +745,15 @@ public final class MainActivity extends Activity {
         showingSettings = true;
         terminalView = null;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
-        new SettingsPage(this, preferences, scrollPage(), this::leaveSettings, this::showBackgroundSettings);
+        settingsPage = new SettingsPage(this, preferences, scrollPage(), this::leaveSettings, this::showBackgroundSettings);
         root.requestFocus();
     }
 
+    private SettingsPage settingsPage;
+
     private void leaveSettings() {
+        if (settingsPage != null && settingsPage.back()) return;
+        settingsPage = null;
         showingSettings = false;
         if (settingsFromTerminal && service != null) showTerminal();
         else showHome();
@@ -752,7 +772,7 @@ public final class MainActivity extends Activity {
         LinearLayout title = new LinearLayout(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
         ImageButton back = iconButton(UiIcon.Kind.BACK, "返回", leave);
-        title.addView(back, new LinearLayout.LayoutParams(dp(46), dp(44)));
+        title.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView name = text(label, 23, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         LinearLayout.LayoutParams namePlace = new LinearLayout.LayoutParams(0, -2, 1);
@@ -778,22 +798,22 @@ public final class MainActivity extends Activity {
         root.removeAllViews();
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(14), dp(8), dp(12), dp(8));
+        header.setPadding(dp(4), dp(3), dp(12), dp(3));
         header.setBackgroundColor(PANEL);
         ImageButton back = iconButton(UiIcon.Kind.BACK, "服务器列表", () -> {
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             showHome();
         });
-        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(42), dp(48));
+        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(48), dp(48));
         backPlace.rightMargin = dp(8);
         header.addView(back, backPlace);
         LinearLayout status = column();
         header.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView target = text(service.profileTitle(), 12, MUTED, true);
+        TextView target = text(service.profileTitle(), 15, TEXT, true);
         target.setSingleLine(true);
         target.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(status, target, 0);
-        statusTitle = text("", 17, ACCENT, true);
+        statusTitle = text("", 12, ACCENT, true);
         statusDetail = text("", 12, MUTED, false);
         statusDetail.setMaxLines(2);
         statusDetail.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -805,14 +825,17 @@ public final class MainActivity extends Activity {
         terminalAction.setMinimumWidth(dp(58));
         terminalAction.setOnClickListener(view -> {
             if (service == null) return;
-            if (service.active()) service.stopConnection();
+            if (service.active()) new QizhouDialog(this, "断开当前会话？")
+                .message("如果只想离开终端，可使用返回键保留连接。")
+                .action("取消", false, null)
+                .destructive("断开", () -> { if (service != null) service.stopConnection(); }).show();
             else {
                 getSystemService(InputMethodManager.class)
                     .hideSoftInputFromWindow(root.getWindowToken(), 0);
                 showHome();
             }
         });
-        header.addView(terminalAction, new LinearLayout.LayoutParams(-2, dp(44)));
+        header.addView(terminalAction, new LinearLayout.LayoutParams(-2, dp(48)));
         root.addView(header);
 
         terminalView = new TerminalView(this, service, preferences.terminalSize());
@@ -821,21 +844,27 @@ public final class MainActivity extends Activity {
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(dp(8), dp(3), dp(8), dp(4));
         tools.setBackgroundColor(PANEL);
-        addTool(tools, "键盘", () -> terminalView.showKeyboard());
-        pasteButton = addTool(tools, "粘贴", this::pasteClipboard);
-        addTool(tools, "复制", this::showScreenText);
+        terminalTool(tools, UiIcon.Kind.KEYBOARD, "键盘", () -> terminalView.showKeyboard());
+        pasteButton = terminalTool(tools, UiIcon.Kind.PASTE, "粘贴", this::pasteClipboard);
+        terminalTool(tools, UiIcon.Kind.COPY, "复制", this::showScreenText);
         Profile connected = profiles.find(service.profileId());
         if (service.matches(connected)) {
-            addTool(tools, "文件", () -> openProfile(connected, true));
+            terminalTool(tools, UiIcon.Kind.FOLDER, "文件", () -> openProfile(connected, true));
         }
         if (!preferences.shortcutBar()) {
-            Button extra = addTool(tools, "按键", this::showExtraKeys);
-            extra.setPadding(dp(3), 0, dp(3), 0);
+            terminalTool(tools, UiIcon.Kind.MORE, "按键", this::showExtraKeys);
         }
         root.addView(tools);
         if (preferences.shortcutBar()) addShortcutBar();
         root.requestFocus();
         refresh();
+    }
+
+    private ImageButton terminalTool(LinearLayout tools, UiIcon.Kind kind, String label, Runnable action) {
+        ImageButton item = iconButton(kind, label, action);
+        item.setPadding(dp(14), dp(14), dp(14), dp(14));
+        tools.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+        return item;
     }
 
     private void addShortcutBar() {
@@ -920,12 +949,13 @@ public final class MainActivity extends Activity {
         if (status != lastStatus) {
             lastStatus = status;
             statusTitle.setText(status.title());
-            statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? ACCENT
+            statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? 0xff57dbab
                 : status.phase() == SshService.Phase.IDLE ? TEXT : AMBER);
             statusDetail.setText(status.detail());
             statusDetail.setVisibility(status.detail().isEmpty() ? View.GONE : View.VISIBLE);
             terminalAction.setText(service.active() ? "断开" : "连接设置");
             pasteButton.setEnabled(status.phase() == SshService.Phase.ONLINE);
+            pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.4f);
         }
         terminalView.invalidate();
         if (resumed) displayFingerprint();
@@ -1105,7 +1135,7 @@ public final class MainActivity extends Activity {
         input.setMinHeight(dp(48));
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, surface(0xff18332b, ACCENT, 12));
+        background.addState(new int[]{android.R.attr.state_focused}, surface(0xff142737, ACCENT, 12));
         background.addState(new int[0], surface(BG, BORDER, 12));
         input.setBackground(background);
     }
@@ -1115,7 +1145,7 @@ public final class MainActivity extends Activity {
         add(parent, label, 6);
         EditText edit = new EditText(this);
         edit.setTextColor(TEXT);
-        edit.setHintTextColor(0xff899d95);
+        edit.setHintTextColor(0xff8b9bac);
         edit.setTextSize(16);
         edit.setSingleLine(true);
         edit.setInputType(type);
@@ -1145,7 +1175,7 @@ public final class MainActivity extends Activity {
     Button addTool(LinearLayout parent, String label, Runnable action) {
         Button button = button(label, false);
         button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, dp(45), 1);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, dp(48), 1);
         place.setMargins(dp(3), 0, dp(3), 0);
         parent.addView(button, place);
         return button;
@@ -1170,9 +1200,9 @@ public final class MainActivity extends Activity {
 
     ImageButton iconButton(UiIcon.Kind icon, String label, Runnable action) {
         ImageButton button = new ImageButton(this);
-        button.setPadding(dp(12), dp(12), dp(12), dp(12));
+        button.setPadding(dp(14), dp(14), dp(14), dp(14));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(0x468dd9b7), surface(0xff233933, 0xff3b5049, 14), null));
+            ColorStateList.valueOf(0x4674d4fc), surface(0xff171c24, 0xff171c24, 14), null));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(new UiIcon(icon, ACCENT));
         button.setContentDescription(label);
@@ -1198,11 +1228,11 @@ public final class MainActivity extends Activity {
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
         button.setPadding(dp(10), 0, dp(10), 0);
-        int active = primary ? 0xff10251d : TEXT;
+        int active = primary ? 0xff092135 : TEXT;
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
-            new int[]{0xff7d8d86, active}));
+            new int[]{0xff738195, active}));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? 0x400b3928 : 0x408edbb7),
+            ColorStateList.valueOf(primary ? 0x400b3928 : 0x4080d8ff),
             surface(primary ? ACCENT : PANEL, primary ? ACCENT : BORDER, 13), null));
         return button;
     }

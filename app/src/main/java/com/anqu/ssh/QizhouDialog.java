@@ -23,7 +23,7 @@ final class QizhouDialog extends Dialog {
         super(activity);
         this.activity = activity;
         shell = activity.column();
-        shell.setBackground(activity.surface(0xff213530, MainActivity.BORDER, 25));
+        shell.setBackground(activity.surface(0xff1a202a, MainActivity.BORDER, 25));
         shell.setPadding(activity.dp(20), activity.dp(19), activity.dp(20), activity.dp(16));
         TextView heading = activity.text(title, 21, MainActivity.TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
