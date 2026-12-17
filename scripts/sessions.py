@@ -108,6 +108,7 @@ with socket.socket() as listener:
     tap("确认并信任")
     time.sleep(2)
     tab(1)
+    Path("screenshots/terminal.png").write_bytes(adb("exec-out", "screencap", "-p"))
     tap("会话管理")
     tap("新建同主机会话")
     time.sleep(2)

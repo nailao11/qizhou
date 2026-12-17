@@ -174,7 +174,10 @@ public final class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (SshService.SHOW_TERMINAL.equals(intent.getAction()) && service != null
-            && service.active() && filePage == null && !editing && !showingSettings) showTerminal();
+            && service.hasSessions() && filePage == null && !editing && !showingSettings) {
+            if (service.active()) showTerminal();
+            else sessions();
+        }
     }
 
     @Override protected void onStart() {
@@ -648,6 +651,11 @@ public final class MainActivity extends Activity {
         } catch (IllegalArgumentException error) {
             hostname = "";
         }
+        if (group.length() > 256) {
+            group.setError("分组名称不能超过 256 个字符");
+            group.requestFocus();
+            return;
+        }
         if (hostname.isEmpty() || !hostname.matches("[A-Za-z0-9._:%-]+")
             || (hostname.contains(":") && hostname.chars().filter(c -> c == ':').count() < 2)) {
             host.setError("请输入 IP 地址或域名");
@@ -744,7 +752,7 @@ public final class MainActivity extends Activity {
             return;
         }
         showEditor(profile, files);
-        if (wasTerminal) formError("请输入该服务器的登录信息以打开文件管理。");
+        if (wasTerminal) formError(files ? "请输入登录信息以打开文件管理。" : "请输入登录信息以新建会话。");
     }
 
     private void launch(Profile profile, boolean files, Credentials credentials) {
@@ -939,7 +947,7 @@ public final class MainActivity extends Activity {
         }
         if (showingTerminal) {
             Profile profile = profiles.find(service.profileId());
-            if (profile != null && profile.protocol() == Protocol.SSH && !profile.restore()) {
+            if (service.matches(profile) && !profile.restore()) {
                 menu.option("新建同主机会话", UiIcon.Kind.PLUS, () -> connectProfile(profile, false));
             }
             if (service.status().phase() == SshService.Phase.RETRYING)

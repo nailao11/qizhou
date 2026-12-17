@@ -143,7 +143,7 @@ final class SettingsPage {
         LinearLayout backup = section("迁移");
         row(backup, "导出连接配置", null, refresh ->
             new QizhouDialog(activity, "导出明文配置？")
-                .message("包含名称、地址、用户名和连接参数。请妥善保管文件。密码、私钥与信任记录不会导出。")
+                .message("包含名称、分组、收藏、地址、用户名和连接参数。请妥善保管文件。密码、私钥与信任记录不会导出。")
                 .action("取消", false, null).action("导出", true, () -> ConfigTransfer.pick(activity, true)).show());
         row(backup, "导入连接配置", null, refresh -> ConfigTransfer.pick(activity, false));
         note(backup, "仅导入栖舟 JSON 文件，最多 500 条、1 MB。");

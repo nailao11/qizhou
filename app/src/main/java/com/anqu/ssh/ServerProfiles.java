@@ -62,11 +62,15 @@ final class ServerProfiles {
 
     private static final String ALIAS = "qizhou-profile-login-v1";
     private final SharedPreferences prefs;
+    private final SharedPreferences groups;
+    private final SharedPreferences favorites;
     private boolean damaged;
     boolean damaged() { return damaged; }
     private final ArrayList<Profile> profiles = new ArrayList<>();
 
     ServerProfiles(Context context) {
+        groups = context.getSharedPreferences("groups", Context.MODE_PRIVATE);
+        favorites = context.getSharedPreferences("favorites", Context.MODE_PRIVATE);
         prefs = context.getSharedPreferences("servers", Context.MODE_PRIVATE);
         if (!prefs.contains("profiles")) migrate(context);
         load();
@@ -185,17 +189,20 @@ final class ServerProfiles {
         for (Profile p : profiles) {
             list.put(new JSONObject().put("name", p.name()).put("host", p.host())
                 .put("user", p.user()).put("port", p.port()).put("protocol", p.protocol().name())
+                .put("group", groups.getString(p.id(), "")).put("favorite", favorites.getBoolean(p.id(), false))
                 .put("restore", p.restore()).put("heartbeat", p.heartbeat()));
         }
         return new JSONObject().put("format", "qizhou-1").put("servers", list).toString(2);
     }
 
-    List<Profile> readBackup(String json) throws Exception {
+    record BackupEntry(Profile profile, String group, boolean favorite) {}
+
+    List<BackupEntry> readBackup(String json) throws Exception {
         JSONObject root = new JSONObject(json);
         if (!"qizhou-1".equals(root.getString("format"))) throw new IOException();
         JSONArray entries = root.getJSONArray("servers");
         if (entries.length() > 500) throw new IOException();
-        List<Profile> imported = new ArrayList<>();
+        List<BackupEntry> imported = new ArrayList<>();
         for (int i = 0; i < entries.length(); i++) {
             JSONObject p = entries.getJSONObject(i);
             String host = p.getString("host");
@@ -209,16 +216,29 @@ final class ServerProfiles {
                 || Arrays.stream(AppPreferences.HEARTBEATS).noneMatch(v -> v == heartbeat)) throw new IOException();
             Profile candidate = new Profile(UUID.randomUUID().toString(), name, host, port, user,
                 Protocol.valueOf(p.getString("protocol")), p.getBoolean("restore"), heartbeat, false, "", "");
-            if (profiles.stream().noneMatch(candidate::sameLogin) && imported.stream().noneMatch(candidate::sameLogin))
-                imported.add(candidate);
+            String group = p.optString("group", "").trim();
+            if (group.length() > 256 || group.chars().anyMatch(Character::isISOControl)) throw new IOException();
+            if (profiles.stream().noneMatch(candidate::sameLogin)
+                && imported.stream().noneMatch(entry -> candidate.sameLogin(entry.profile())))
+                imported.add(new BackupEntry(candidate, group, p.optBoolean("favorite", false)));
         }
         return imported;
     }
 
-    void merge(List<Profile> imported) throws Exception {
+    void merge(List<BackupEntry> imported) throws Exception {
         List<Profile> next = all();
-        for (Profile p : imported) if (next.stream().noneMatch(p::sameLogin)) next.add(p);
+        SharedPreferences.Editor labels = groups.edit();
+        SharedPreferences.Editor pins = favorites.edit();
+        for (BackupEntry entry : imported) {
+            Profile p = entry.profile();
+            if (next.stream().anyMatch(p::sameLogin)) continue;
+            next.add(p);
+            labels.putString(p.id(), entry.group());
+            pins.putBoolean(p.id(), entry.favorite());
+        }
         commit(next);
+        labels.apply();
+        pins.apply();
     }
 
     private void commit(List<Profile> next) throws Exception {
