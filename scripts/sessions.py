@@ -73,6 +73,8 @@ def tap(label, field=False, confirm=False):
                 a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
                 return
+        if label == "保存并连接":
+            adb("shell", "input", "swipe", "100", "860", "100", "190", "450")
         time.sleep(.5)
     raise AssertionError((label, [n.get("text") for n in tree.iter("node") if n.get("text")]))
 
@@ -93,8 +95,8 @@ with socket.socket() as listener:
     threading.Thread(target=accept, args=(listener,), daemon=True).start()
     adb("reverse", "tcp:2222", f"tcp:{listener.getsockname()[1]}")
     adb("shell", "am", "force-stop", "com.anqu.ssh")
-    adb("shell", "wm", "density", "240")
-    adb("shell", "wm", "size", "900x2100")
+    adb("shell", "wm", "density", "160")
+    adb("shell", "wm", "size", "900x2400")
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
     tap("添加第一台服务器")
@@ -103,7 +105,6 @@ with socket.socket() as listener:
     input_text("端口", "22")
     input_text("用户名", "demo")
     input_text("服务器密码", "fixture")
-    adb("shell", "input", "swipe", "540", "1560", "540", "380", "350")
     tap("保存并连接")
     tap("确认并信任")
     time.sleep(2)
