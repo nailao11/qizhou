@@ -10,14 +10,19 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 
 | 界面主题 | 终端预览 | 关于栖舟 |
 | --- | --- | --- |
-| ![松青主题](docs/screenshots/theme.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
+| ![云白主题](docs/screenshots/light.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
+
+| SSH 终端 | 会话管理 | 安全与数据 |
+| --- | --- | --- |
+| ![SSH 终端](docs/screenshots/terminal.png) | ![会话管理](docs/screenshots/sessions.png) | ![安全与数据](docs/screenshots/security.png) |
 
 ## 功能
 
-- **服务器**　多配置管理、搜索、收藏置顶、密码与私钥认证、凭据加密存储。
-- **终端**　单会话 SSH、中文输入、组合键、剪贴板、后台连接及 tmux 会话恢复。
+- **服务器**　服务器详情、分组检索、收藏置顶、密码与私钥认证、凭据加密存储。
+- **终端**　多会话 SSH、双指缩放、历史输出搜索、中文输入、组合键、剪贴板、后台连接及 tmux 会话恢复。
 - **文件**　目录导航、排序、新建目录、重命名、批量传输及删除。
-- **外观**　石墨蓝、松青、纯黑三种配色，支持终端字号预览及快捷键栏设置。
+- **外观**　石墨蓝、松青、纯黑、云白或跟随系统。终端配色与字号独立设置。
+- **安全与数据**　管理受信任的主机指纹，支持屏幕保护和连接配置迁移。
 
 ## 连接
 
@@ -30,6 +35,12 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 | 隐式 FTPS | 990 | 建立连接时使用 TLS |
 
 SSH 和 SFTP 首次连接时需核对主机指纹。FTPS 校验服务器证书及主机名。FTP 不加密凭据和文件内容。
+
+## 会话与配置
+
+终端返回键保留连接，断开操作仅结束当前会话。未启用 tmux 恢复的 SSH 连接可在会话管理中打开同一服务器的第二个会话。
+
+「安全与数据」导出的 JSON 包含服务器地址、用户名、分组、收藏和连接参数。文件为明文，不包含密码、私钥或主机指纹。导入时跳过已有连接，首次连接须重新认证。
 
 ## 安装与更新
 
