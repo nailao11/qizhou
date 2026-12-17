@@ -940,7 +940,7 @@ public final class MainActivity extends Activity {
             int hits = 0;
             for (String line : history.split("\\n")) {
                 if (line.toLowerCase(Locale.ROOT).contains(needle)) {
-                    if (hits++ < 200) matches.append(line).append('\\n');
+                    if (hits++ < 200) matches.append(line).append('\n');
                 }
             }
             result.setText(matches);
