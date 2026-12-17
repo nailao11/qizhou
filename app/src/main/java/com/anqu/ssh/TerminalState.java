@@ -18,6 +18,23 @@ final class TerminalState {
         reset();
     }
 
+    static final String[] NAMES = {"深海", "夜幕", "纯黑"};
+    static final int[] PAPER = {BACKGROUND, 0xff1a1b26, 0xff000000};
+    static final int[] INK = {0xffdbebe2, 0xffc0caf5, 0xffeeeeee};
+    private int scheme;
+
+    void colors(int index) {
+        scheme = index;
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = PAPER[index];
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = INK[index];
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = index == 1 ? 0xffbb9af7 : 0xff94e6be;
+    }
+
+    String history() {
+        return emulator.getScreen().getSelectedText(0, -emulator.getScreen().getActiveTranscriptRows(),
+            emulator.mColumns, emulator.mRows - 1);
+    }
+
     void reset() {
         emulator = new TerminalEmulator(new TerminalOutput() {
             @Override public void write(byte[] data, int offset, int count) {
@@ -30,9 +47,7 @@ final class TerminalState {
             @Override public void onBell() {}
             @Override public void onColorsChanged() {}
         }, size.columns(), size.rows(), cellWidth(), cellHeight(), 2_000, null);
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = BACKGROUND;
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = 0xffdbebe2;
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = 0xff94e6be;
+        colors(scheme);
         topRow = 0;
     }
 

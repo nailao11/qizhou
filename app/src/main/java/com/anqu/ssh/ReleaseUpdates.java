@@ -25,6 +25,7 @@ final class ReleaseUpdates {
     private java.lang.ref.WeakReference<android.widget.TextView> label =
         new java.lang.ref.WeakReference<>(null);
     private Runnable pending;
+    private boolean direct;
 
     void bind(android.widget.TextView view) {
         label = new java.lang.ref.WeakReference<>(view);
@@ -43,7 +44,11 @@ final class ReleaseUpdates {
     }
 
     void showPending() {
-        if (pending == null || !activity.canShowUpdate()) return;
+        if (pending == null || !(direct ? activity.canShowManualUpdate() : activity.canShowUpdate())) return;
+        if (!direct && !activity.getSharedPreferences("updates", 0).getBoolean("auto", true)) {
+            pending = null;
+            return;
+        }
         Runnable display = pending;
         pending = null;
         display.run();
@@ -75,10 +80,12 @@ final class ReleaseUpdates {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
                     prefs.edit().putLong("checked", now).apply();
-                    if (newer && (feedback || prefs.getBoolean("auto", true))) {
+                    if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
+                        direct = feedback && activity.canShowManualUpdate();
                         if (feedback) report("发现新版本 " + tag + "，可前往发布页下载。");
                         pending = () -> new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
                             .message(notes.isEmpty() ? "前往发布页查看新版并下载安装包。" : notes)
+                            .option("忽略此版本", UiIcon.Kind.CLOSE, () -> prefs.edit().putString("ignored", tag).apply())
                             .action("稍后", false, null)
                             .action("查看新版", true, () -> open(tag)).show();
                         showPending();
@@ -98,7 +105,7 @@ final class ReleaseUpdates {
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
                     if (feedback) report(reason + "，点击「检查更新」重试。");
-                    if (feedback && activity.canShowUpdate()) {
+                    if (feedback && activity.canShowManualUpdate()) {
                         new QizhouDialog(activity, reason)
                             .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
                             .action("关闭", false, null)

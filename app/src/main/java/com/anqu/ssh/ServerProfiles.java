@@ -62,6 +62,8 @@ final class ServerProfiles {
 
     private static final String ALIAS = "qizhou-profile-login-v1";
     private final SharedPreferences prefs;
+    private boolean damaged;
+    boolean damaged() { return damaged; }
     private final ArrayList<Profile> profiles = new ArrayList<>();
 
     ServerProfiles(Context context) {
@@ -161,22 +163,66 @@ final class ServerProfiles {
             JSONArray list = new JSONArray(prefs.getString("profiles", "[]"));
             for (int i = 0; i < list.length(); i++) {
                 JSONObject p = list.optJSONObject(i);
-                if (p == null) continue;
+                if (p == null) { damaged = true; continue; }
                 try {
                     profiles.add(new Profile(p.getString("id"), p.optString("name"), p.getString("host"),
                         p.getInt("port"), p.getString("user"), Protocol.valueOf(p.getString("protocol")),
                         p.optBoolean("restore"), p.optInt("heartbeat", 5), p.optBoolean("remember", true),
                         p.optString("key"), p.optString("sealed")));
                 } catch (org.json.JSONException | IllegalArgumentException malformed) {
+                    damaged = true;
                     android.util.Log.w("QizhouProfiles", "Skipped malformed saved profile");
                 }
             }
         } catch (org.json.JSONException malformed) {
+                    damaged = true;
             android.util.Log.w("QizhouProfiles", "Could not read saved profiles");
         }
     }
 
+    String exportJson() throws Exception {
+        JSONArray list = new JSONArray();
+        for (Profile p : profiles) {
+            list.put(new JSONObject().put("name", p.name()).put("host", p.host())
+                .put("user", p.user()).put("port", p.port()).put("protocol", p.protocol().name())
+                .put("restore", p.restore()).put("heartbeat", p.heartbeat()));
+        }
+        return new JSONObject().put("format", "qizhou-1").put("servers", list).toString(2);
+    }
+
+    List<Profile> readBackup(String json) throws Exception {
+        JSONObject root = new JSONObject(json);
+        if (!"qizhou-1".equals(root.getString("format"))) throw new IOException();
+        JSONArray entries = root.getJSONArray("servers");
+        if (entries.length() > 500) throw new IOException();
+        List<Profile> imported = new ArrayList<>();
+        for (int i = 0; i < entries.length(); i++) {
+            JSONObject p = entries.getJSONObject(i);
+            String host = p.getString("host");
+            int port = p.getInt("port");
+            String user = p.getString("user");
+            String name = p.getString("name");
+            int heartbeat = p.getInt("heartbeat");
+            if (host.length() > 255 || !host.matches("[A-Za-z0-9._:%-]+") || port < 1 || port > 65535
+                || user.trim().isEmpty() || user.length() > 128 || name.length() > 256
+                || (name + user).chars().anyMatch(Character::isISOControl)
+                || Arrays.stream(AppPreferences.HEARTBEATS).noneMatch(v -> v == heartbeat)) throw new IOException();
+            Profile candidate = new Profile(UUID.randomUUID().toString(), name, host, port, user,
+                Protocol.valueOf(p.getString("protocol")), p.getBoolean("restore"), heartbeat, false, "", "");
+            if (profiles.stream().noneMatch(candidate::sameLogin) && imported.stream().noneMatch(candidate::sameLogin))
+                imported.add(candidate);
+        }
+        return imported;
+    }
+
+    void merge(List<Profile> imported) throws Exception {
+        List<Profile> next = all();
+        for (Profile p : imported) if (next.stream().noneMatch(p::sameLogin)) next.add(p);
+        commit(next);
+    }
+
     private void commit(List<Profile> next) throws Exception {
+        if (damaged) throw new IOException("配置损坏，已阻止覆盖");
         JSONArray list = new JSONArray();
         for (Profile p : next) {
             list.put(new JSONObject().put("id", p.id()).put("name", p.name()).put("host", p.host())

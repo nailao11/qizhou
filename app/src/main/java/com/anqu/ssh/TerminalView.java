@@ -24,32 +24,55 @@ import com.termux.view.TerminalRenderer;
 import java.nio.charset.StandardCharsets;
 
 final class TerminalView extends View {
-    private final SshService service;
+    private final SshService.Session service;
     private final TerminalState state;
-    private final TerminalRenderer renderer;
-    private final float cellWidth;
-    private final int cellHeight;
+    private TerminalRenderer renderer;
+    private float cellWidth;
+    private int cellHeight;
     private final int padding;
     private final GestureDetector gestures;
     private boolean ctrl;
     private boolean alt;
     private Runnable modifiersChanged;
     private float scrollRemainder;
+    private final android.view.ScaleGestureDetector zoom;
+    private float font;
+    private boolean pinching;
 
-    TerminalView(Context context, SshService service, int fontSize) {
+    void fontSize(int sp) {
+        font = sp;
+        int px = Math.round(android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP, sp, getResources().getDisplayMetrics()));
+        renderer = new TerminalRenderer(px, Typeface.MONOSPACE);
+        Paint measure = new Paint();
+        measure.setTypeface(Typeface.MONOSPACE);
+        measure.setTextSize(px);
+        cellWidth = measure.measureText("X");
+        cellHeight = renderer.getFontLineSpacing();
+        onSizeChanged(getWidth(), getHeight(), 0, 0);
+        invalidate();
+    }
+
+    TerminalView(Context context, SshService.Session service, int fontSize) {
         super(context);
         this.service = service;
         state = service.terminal();
         float density = getResources().getDisplayMetrics().density;
-        int textSize = Math.round(android.util.TypedValue.applyDimension(
-            android.util.TypedValue.COMPLEX_UNIT_SP, fontSize, getResources().getDisplayMetrics()));
         padding = Math.round(8 * density);
-        renderer = new TerminalRenderer(textSize, Typeface.MONOSPACE);
-        Paint measure = new Paint();
-        measure.setTypeface(Typeface.MONOSPACE);
-        measure.setTextSize(textSize);
-        cellWidth = measure.measureText("X");
-        cellHeight = renderer.getFontLineSpacing();
+        fontSize(fontSize);
+        zoom = new android.view.ScaleGestureDetector(context,
+            new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                @Override public boolean onScale(android.view.ScaleGestureDetector detector) {
+                    float next = Math.max(10, Math.min(28, font * detector.getScaleFactor()));
+                    if (Math.round(next) != Math.round(font)) fontSize(Math.round(next));
+                    font = next;
+                    return true;
+                }
+                @Override public void onScaleEnd(android.view.ScaleGestureDetector detector) {
+                    new AppPreferences(context).terminalSize(Math.round(font));
+                }
+            });
+        zoom.setQuickScaleEnabled(false);
         setFocusableInTouchMode(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setContentDescription("SSH 终端，点按打开键盘，滑动查看输出");
@@ -57,6 +80,10 @@ final class TerminalView extends View {
             @Override public boolean onDown(MotionEvent event) {
                 scrollRemainder = 0;
                 return true;
+            }
+
+            @Override public void onLongPress(MotionEvent event) {
+                if (!pinching && isAttachedToWindow()) ((MainActivity) context).searchOutput();
             }
 
             @Override public boolean onSingleTapUp(MotionEvent event) {
@@ -93,7 +120,18 @@ final class TerminalView extends View {
         canvas.restoreToCount(saved);
     }
 
-    @Override public boolean onTouchEvent(MotionEvent event) { return gestures.onTouchEvent(event); }
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) pinching = false;
+        if (event.getPointerCount() > 1 && !pinching) {
+            pinching = true;
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            gestures.onTouchEvent(cancel);
+            cancel.recycle();
+        }
+        zoom.onTouchEvent(event);
+        return pinching || gestures.onTouchEvent(event);
+    }
 
     @Override public boolean performClick() {
         super.performClick();
@@ -136,7 +174,7 @@ final class TerminalView extends View {
     }
 
     void paste(String text) {
-        if (service.status().phase() != SshService.Phase.ONLINE) return;
+        if (!isAttachedToWindow() || !service.selectedNow() || service.status().phase() != SshService.Phase.ONLINE) return;
         state.bottom();
         state.emulator().paste(text);
         invalidate();
@@ -196,7 +234,7 @@ final class TerminalView extends View {
     }
 
     private void send(String text) {
-        if (service.status().phase() != SshService.Phase.ONLINE) return;
+        if (!isAttachedToWindow() || !service.selectedNow() || service.status().phase() != SshService.Phase.ONLINE) return;
         state.bottom();
         service.send(text.getBytes(StandardCharsets.UTF_8));
         invalidate();

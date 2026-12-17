@@ -121,6 +121,8 @@ final class QizhouDialog extends Dialog {
         super.onStart();
         Window window = getWindow();
         if (window == null) return;
+        if (new AppPreferences(activity).enabled("secure"))
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setDimAmount(.56f);
