@@ -1,29 +1,25 @@
 # 栖舟
 
-栖舟是一款适用于 Android 8.0 及以上版本的中文 SSH 客户端。可在手机上管理多台服务器的连接配置，使用交互式终端，并通过 SFTP、FTP 或 FTPS 传输文件。
+Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统版本为 Android 8.0。
 
-## 界面
+[下载正式版](https://github.com/nailao11/qizhou/releases/latest) · [更新记录](CHANGELOG.md) · [问题跟踪](https://github.com/nailao11/qizhou/issues)
 
-| 服务器首页 | 添加服务器 | 应用设置 |
+| 服务器 | 连接配置 | 应用设置 |
 | --- | --- | --- |
-| ![栖舟服务器首页](docs/screenshots/home.png) | ![SSH 服务器配置](docs/screenshots/server.png) | ![栖舟应用设置](docs/screenshots/settings.png) |
+| ![服务器首页](docs/screenshots/home.png) | ![连接配置](docs/screenshots/server.png) | ![应用设置](docs/screenshots/settings.png) |
 
-## 安装与更新
+| 界面主题 | 终端预览 | 关于栖舟 |
+| --- | --- | --- |
+| ![松青主题](docs/screenshots/theme.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
 
-| 渠道 | 安装包 |
-| --- | --- |
-| [GitHub Releases](https://github.com/nailao11/qizhou/releases) | 正式版发布后，安装包（`.apk`）、SHA-256 校验文件和更新说明随版本提供。 |
-| [GitHub Actions](https://github.com/nailao11/qizhou/actions/workflows/android.yml) | 登录 GitHub，在成功构建的 **Artifacts** 中下载 `qizhou-debug`，解压后安装 APK。 |
+## 功能
 
-0.4.0 起，应用进入前台时检查 GitHub Releases 中的最新正式版。两次成功的自动检查至少间隔 24 小时。发现新版时，弹窗显示更新说明，并提供发布页入口。手动检查入口位于「应用设置 → 关于栖舟 → 检查更新」。
+- **服务器**　多配置管理、搜索、收藏置顶、密码与私钥认证、凭据加密存储。
+- **终端**　单会话 SSH、中文输入、组合键、剪贴板、后台连接及 tmux 会话恢复。
+- **文件**　目录导航、排序、新建目录、重命名、批量传输及删除。
+- **外观**　石墨蓝、松青、纯黑三种配色，支持终端字号预览及快捷键栏设置。
 
-覆盖安装要求签名一致。从调试版迁移到正式版前，应另行保存服务器地址、登录凭据和私钥。卸载会清除应用的本地数据。
-
-## 终端与文件管理
-
-栖舟可保存多份服务器配置，同时使用一个 SSH 终端。SSH 支持密码和私钥认证，可选择加密保存凭据。首次连接 SSH 或 SFTP 服务器时，应通过可信渠道核对界面显示的 SHA-256 主机指纹。
-
-终端支持中文输入、剪贴板、快捷键、后台连接和断线重连。服务器安装 `tmux` 后，可在连接配置中启用「断线后恢复终端」，重新连接后继续原会话。后台连接受 Android 系统及设备省电策略影响。
+## 连接
 
 | 协议 | 默认端口 | 用途 |
 | --- | ---: | --- |
@@ -33,20 +29,18 @@
 | 显式 FTPS | 21 | 建立连接后协商 TLS |
 | 隐式 FTPS | 990 | 建立连接时使用 TLS |
 
-文件管理支持浏览目录、新建文件夹、重命名和批量传输。批量删除支持文件和空目录。FTPS 连接要求证书受系统信任，且与连接的主机名匹配。
+SSH 和 SFTP 首次连接时需核对主机指纹。FTPS 校验服务器证书及主机名。FTP 不加密凭据和文件内容。
 
-应用设置可调整终端字号、快捷键栏和文件排序，也可设置新服务器的默认心跳间隔和凭据保存选项。
+## 安装与更新
 
-## 本地构建
+正式版 APK 与 SHA-256 校验文件发布于 GitHub Releases。覆盖安装要求签名一致。启动检查仅在发现可安装的新版本时提醒，成功检查的间隔为 24 小时。手动检查位于「应用设置 → 关于栖舟」。
 
-构建环境为 JDK 17、Android SDK Platform 35 和 Build Tools 35.0.0。在仓库根目录运行单元测试、Lint 检查并生成调试包：
+## 构建
+
+JDK 17 · Android SDK 35 · Build Tools 35.0.0
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
 ```
 
-输出文件为 `app/build/outputs/apk/debug/app-debug.apk`。版本变更见[更新记录](CHANGELOG.md)，问题反馈、测试和发布步骤见[贡献指南](CONTRIBUTING.md)。
-
-## 许可证
-
-栖舟当前采用 [GNU GPLv3](LICENSE)。终端组件及第三方依赖的许可声明见 [licenses/](licenses/)。
+[贡献指南](CONTRIBUTING.md) · [GPL v3](LICENSE) · [第三方许可](licenses/)
