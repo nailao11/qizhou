@@ -103,6 +103,7 @@ with socket.socket() as listener:
     input_text("端口", "22")
     input_text("用户名", "demo")
     input_text("服务器密码", "fixture")
+    adb("shell", "input", "swipe", "540", "1560", "540", "380", "350")
     tap("保存并连接")
     tap("确认并信任")
     time.sleep(2)
