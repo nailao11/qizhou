@@ -90,8 +90,9 @@ final class FilePage implements AutoCloseable {
         session = new FileSession(profile, credentials, this::verify);
         LinearLayout title = activity.pageHeader(root, "文件管理", activity::leaveFiles);
         folderBar = activity.column();
+        folderBar.setForeground(activity.feedback(14));
         folderBar.setPadding(activity.dp(13), activity.dp(9), activity.dp(13), activity.dp(10));
-        folderBar.setBackground(activity.surface(0xff172433, MainActivity.BORDER, 14));
+        folderBar.setBackground(activity.surface(MainActivity.PANEL, MainActivity.BORDER, 14));
         TextView server = activity.text(profile.title() + " · " +
             (profile.protocol() == ServerProfiles.Protocol.SSH ? "SFTP" : profile.protocol().label),
             12, MainActivity.ACCENT, true);
@@ -134,6 +135,7 @@ final class FilePage implements AutoCloseable {
         activity.add(title, status, 6);
 
         rows = new ListView(activity);
+        rows.setSelector(android.R.color.transparent);
         rows.setDivider(null);
         rows.setDividerHeight(activity.dp(5));
         rows.setClipToPadding(false);
@@ -147,7 +149,7 @@ final class FilePage implements AutoCloseable {
 
         selectionBar = activity.column();
         selectionBar.setPadding(activity.dp(16), activity.dp(9), activity.dp(16), activity.dp(11));
-        selectionBar.setBackgroundColor(0xff1c2b3d);
+        selectionBar.setBackgroundColor(MainActivity.PANEL);
         selectionCount = activity.text("", 13, MainActivity.ACCENT, true);
         activity.add(selectionBar, selectionCount, 0);
         LinearLayout buttons = new LinearLayout(activity);
@@ -326,6 +328,7 @@ final class FilePage implements AutoCloseable {
         FileRow() {
             super(activity);
             setGravity(Gravity.CENTER_VERTICAL);
+            setForeground(activity.feedback(12));
             setPadding(activity.dp(9), activity.dp(7), activity.dp(6), activity.dp(7));
             setMinimumHeight(activity.dp(60));
             fileIcon = new ImageView(activity);
@@ -352,9 +355,9 @@ final class FilePage implements AutoCloseable {
             UiIcon.Kind kind = checked ? UiIcon.Kind.CHECK : item.directory() ? UiIcon.Kind.FOLDER
                 : item.link() ? UiIcon.Kind.LINK : fileType(item.name());
             fileIcon.setImageDrawable(new UiIcon(kind, checked ? 0xff0b1927 : MainActivity.ACCENT));
-            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : 0xff182635, 0xff233446, 11));
-            setBackground(activity.surface(checked ? 0xff193043 : MainActivity.PANEL,
-                checked ? 0xff5197bd : MainActivity.BORDER, 12));
+            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.PANEL, MainActivity.BORDER, 11));
+            setBackground(activity.surface(checked ? MainActivity.BG : MainActivity.PANEL,
+                checked ? MainActivity.ACCENT : MainActivity.BORDER, 12));
             name.setText(item.name());
             detail.setText(item.directory() ? "文件夹" : item.link() ? "链接" : size(item.bytes()));
             setOnClickListener(view -> {

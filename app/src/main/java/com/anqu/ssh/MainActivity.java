@@ -60,12 +60,12 @@ public final class MainActivity extends Activity {
     private static final int KEY_PICKER = 101;
     private static final int NOTIFICATION_PERMISSION = 102;
     private static final int MAX_KEY_BYTES = 131_072;
-    static final int BG = 0xff0d1015;
-    static final int PANEL = 0xff171c24;
-    static final int BORDER = 0xff293340;
+    static int BG = 0xff0d1015;
+    static int PANEL = 0xff171c24;
+    static int BORDER = 0xff293340;
     static final int TEXT = 0xffedf3fa;
-    static final int MUTED = 0xff9faec0;
-    static final int ACCENT = 0xff82dafa;
+    static int MUTED = 0xff9faec0;
+    static int ACCENT = 0xff82dafa;
     static final int DANGER = 0xffffb9ad;
     private static final int AMBER = 0xffffcd80;
     private static final int[] HEARTBEATS = AppPreferences.HEARTBEATS;
@@ -135,6 +135,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        applyPalette();
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
@@ -443,6 +444,9 @@ public final class MainActivity extends Activity {
         add(card, keyButton, 8);
         updateKeyLabel();
         remember = new CheckBox(this);
+        remember.setBackground(feedback(12));
+        remember.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, MUTED}));
+        remember.setMinHeight(dp(48));
         remember.setText("在此手机上加密保存登录凭据");
         remember.setTextColor(TEXT);
         remember.setChecked(profile == null ? preferences.rememberDefault() : profile.remember());
@@ -453,6 +457,9 @@ public final class MainActivity extends Activity {
         sshOptions.setBackground(surface(PANEL, BORDER, 15));
         add(page, sshOptions, 10);
         tmux = new CheckBox(this);
+        tmux.setBackground(feedback(12));
+        tmux.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, MUTED}));
+        tmux.setMinHeight(dp(48));
         tmux.setText("断线后恢复终端（服务器需已有 tmux）");
         tmux.setTextColor(TEXT);
         tmux.setChecked(profile != null && profile.restore());
@@ -760,9 +767,39 @@ public final class MainActivity extends Activity {
         else showHome();
     }
 
+    static final String[] PALETTES = {"石墨蓝", "松青", "纯黑"};
+    static final int[] HUES = {0xff82dafa, 0xff8be2c0, 0xffc5b6ff};
+
+    int palette() {
+        int i = getSharedPreferences("appearance", MODE_PRIVATE).getInt("palette", 0);
+        return i >= 0 && i < PALETTES.length ? i : 0;
+    }
+
+    private void applyPalette() {
+        int i = palette();
+        BG = new int[]{0xff0d1015, 0xff0c1717, 0xff000000}[i];
+        PANEL = new int[]{0xff171c24, 0xff162724, 0xff131316}[i];
+        BORDER = new int[]{0xff293340, 0xff29423b, 0xff29282f}[i];
+        MUTED = new int[]{0xffa4b0c0, 0xffa9beb6, 0xffb4b1c0}[i];
+        ACCENT = HUES[i];
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+    }
+
+    void setPalette(int index) {
+        getSharedPreferences("appearance", MODE_PRIVATE).edit().putInt("palette", index).apply();
+        applyPalette();
+        root.setBackgroundColor(BG);
+    }
+
+    android.graphics.drawable.RippleDrawable feedback(int radius) {
+        return new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf((ACCENT & 0xffffff) | 0x1f000000), null,
+            surface(0xffffffff, 0xffffffff, radius));
+    }
+
     void applySelectableBackground(View view) {
-        view.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(0x2582dafa), null, surface(0xffffffff, 0xffffffff, 13)));
+        view.setBackground(feedback(12));
     }
 
     LinearLayout pageHeader(LinearLayout parent, String label, Runnable leave) {
@@ -816,7 +853,6 @@ public final class MainActivity extends Activity {
         statusDetail = text("", 12, MUTED, false);
         statusDetail.setMaxLines(2);
         statusDetail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        statusDetail.setOnClickListener(view -> showBackgroundSettings());
         add(status, statusTitle, 0);
         add(status, statusDetail, 1);
         terminalAction = button("", false);
@@ -825,7 +861,7 @@ public final class MainActivity extends Activity {
         terminalAction.setOnClickListener(view -> {
             if (service == null) return;
             if (service.active()) new QizhouDialog(this, "断开当前会话？")
-                .message("如果只想离开终端，可使用返回键保留连接。")
+                .message("断开将结束 SSH 连接。返回首页可保留会话。")
                 .action("取消", false, null)
                 .destructive("断开", () -> { if (service != null) service.stopConnection(); }).show();
             else {
@@ -951,7 +987,7 @@ public final class MainActivity extends Activity {
             statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? 0xff57dbab
                 : status.phase() == SshService.Phase.IDLE ? TEXT : AMBER);
             statusDetail.setText(status.detail());
-            statusDetail.setVisibility(status.detail().isEmpty() ? View.GONE : View.VISIBLE);
+            statusDetail.setVisibility(status.detail().isEmpty() || "直接连接".equals(status.detail()) ? View.GONE : View.VISIBLE);
             terminalAction.setText(service.active() ? "断开" : "连接设置");
             pasteButton.setEnabled(status.phase() == SshService.Phase.ONLINE);
             pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.4f);
@@ -1134,7 +1170,7 @@ public final class MainActivity extends Activity {
         input.setMinHeight(dp(48));
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, surface(0xff142737, ACCENT, 12));
+        background.addState(new int[]{android.R.attr.state_focused}, surface(PANEL, ACCENT, 12));
         background.addState(new int[0], surface(BG, BORDER, 12));
         input.setBackground(background);
     }
@@ -1200,8 +1236,7 @@ public final class MainActivity extends Activity {
     ImageButton iconButton(UiIcon.Kind icon, String label, Runnable action) {
         ImageButton button = new ImageButton(this);
         button.setPadding(dp(14), dp(14), dp(14), dp(14));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(0x3082dafa), null, surface(0xffffffff, 0xffffffff, 24)));
+        button.setBackground(feedback(24));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(new UiIcon(icon, ACCENT));
         button.setContentDescription(label);
@@ -1221,6 +1256,7 @@ public final class MainActivity extends Activity {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
+        button.setStateListAnimator(null);
         button.setSingleLine(true);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
         button.setTextSize(14);
@@ -1231,7 +1267,7 @@ public final class MainActivity extends Activity {
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
             new int[]{0xff738195, active}));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? 0x24102638 : 0x2580d8ff),
+            ColorStateList.valueOf(primary ? 0x24102638 : ((ACCENT & 0xffffff) | 0x1f000000)),
             surface(primary ? ACCENT : PANEL, primary ? ACCENT : BORDER, 13), null));
         return button;
     }

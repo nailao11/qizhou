@@ -22,20 +22,24 @@ final class ReleaseUpdates {
     private final MainActivity activity;
     private boolean busy;
     private boolean requested;
-    private String status = "点击上方按钮检查正式版本。";
     private java.lang.ref.WeakReference<android.widget.TextView> label =
         new java.lang.ref.WeakReference<>(null);
     private Runnable pending;
 
     void bind(android.widget.TextView view) {
         label = new java.lang.ref.WeakReference<>(view);
-        view.setText(status);
+        view.setVisibility(android.view.View.GONE);
+        if (busy && requested) report("正在检查更新…");
     }
 
     private void report(String message) {
-        status = message;
         android.widget.TextView view = label.get();
-        if (view != null) view.setText(message);
+        if (view == null) return;
+        view.setText(message);
+        view.setVisibility(android.view.View.VISIBLE);
+        if (!busy) view.postDelayed(() -> {
+            if (!busy && message.contentEquals(view.getText())) view.setVisibility(android.view.View.GONE);
+        }, 6000);
     }
 
     void showPending() {
@@ -57,7 +61,7 @@ final class ReleaseUpdates {
         requested |= manual;
         if (busy) return;
         busy = true;
-        if (!manual) report("正在自动检查更新…");
+
         new Thread(() -> {
             try {
                 JSONObject release = latest();
@@ -69,17 +73,17 @@ final class ReleaseUpdates {
                     throw new IOException("Missing APK");
                 String notes = newer ? release.optString("body", "").trim() : "";
                 activity.runOnUiThread(() -> {
-                    finish();
+                    boolean feedback = finish();
                     prefs.edit().putLong("checked", now).apply();
-                    if (newer) {
-                        report("发现新版本 " + tag + "，可前往发布页下载。");
+                    if (newer && (feedback || prefs.getBoolean("auto", true))) {
+                        if (feedback) report("发现新版本 " + tag + "，可前往发布页下载。");
                         pending = () -> new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
                             .message(notes.isEmpty() ? "前往发布页查看新版并下载安装包。" : notes)
                             .action("稍后", false, null)
                             .action("查看新版", true, () -> open(tag)).show();
                         showPending();
                     } else {
-                        report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
+                        if (feedback) report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
                     }
                 });
             } catch (Exception error) {
@@ -93,7 +97,7 @@ final class ReleaseUpdates {
                         : error instanceof java.net.SocketTimeoutException
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
-                    report(reason + "，点击「检查更新」重试。");
+                    if (feedback) report(reason + "，点击「检查更新」重试。");
                     if (feedback && activity.canShowUpdate()) {
                         new QizhouDialog(activity, reason)
                             .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")

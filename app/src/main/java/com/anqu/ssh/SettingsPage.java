@@ -48,7 +48,8 @@ final class SettingsPage {
 
     private void home() {
         start("应用设置", false);
-        LinearLayout tools = section("使用体验");
+        LinearLayout tools = section("外观与操作");
+        entry(tools, UiIcon.Kind.SCREEN, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
         entry(tools, UiIcon.Kind.TERMINAL, "终端设置", preferences.terminalSize() + " sp", this::terminal);
         entry(tools, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
         LinearLayout network = section("连接与系统");
@@ -65,6 +66,29 @@ final class SettingsPage {
         LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(activity.dp(19), activity.dp(19));
         box.setMarginEnd(activity.dp(12));
         line.addView(icon, 0, box);
+    }
+
+    private void appearance() {
+        start("界面主题", true);
+        LinearLayout body = section("配色");
+        for (int i = 0; i < MainActivity.PALETTES.length; i++) {
+            int index = i;
+            boolean selected = index == activity.palette();
+            row(body, MainActivity.PALETTES[i], () -> selected ? "当前" : "", refresh -> {
+                if (!selected) {
+                    activity.setPalette(index);
+                    appearance();
+                }
+            });
+            LinearLayout item = (LinearLayout) body.getChildAt(body.getChildCount() - 1);
+            android.view.View dot = new android.view.View(activity);
+            dot.setBackground(activity.surface(MainActivity.HUES[i], MainActivity.HUES[i], 9));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(activity.dp(14), activity.dp(14));
+            size.setMarginEnd(activity.dp(14));
+            item.addView(dot, 0, size);
+            item.removeViewAt(item.getChildCount() - 1);
+            item.setSelected(selected);
+        }
     }
 
     private void terminal() {
@@ -99,6 +123,9 @@ final class SettingsPage {
     private void system() {
         start("系统设置", true);
         LinearLayout system = section("系统");
+        toggle(system, "启动时检查更新", "仅发现新版时提醒",
+            activity.getSharedPreferences("updates", 0).getBoolean("auto", true),
+            enabled -> activity.getSharedPreferences("updates", 0).edit().putBoolean("auto", enabled).apply());
         row(system, "后台联网", null, refresh -> background.run());
         row(system, "通知设置", null, refresh -> activity.startActivity(
             new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -124,13 +151,11 @@ final class SettingsPage {
         page.addView(check, place);
         TextView status = centered("", 13, MainActivity.MUTED, 10);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        status.setMinLines(2);
+
         activity.bindUpdateStatus(status);
-        LinearLayout updates = section("更新");
-        toggle(updates, "自动检查更新", "进入应用时检查，每 24 小时最多成功检查一次。",
-            activity.getSharedPreferences("updates", 0).getBoolean("auto", true),
-            enabled -> activity.getSharedPreferences("updates", 0).edit().putBoolean("auto", enabled).apply());
+
         LinearLayout links = section("项目");
+        ((LinearLayout.LayoutParams) links.getLayoutParams()).topMargin = activity.dp(26);
         entry(links, UiIcon.Kind.LOG, "版本记录", "", () -> visit("/releases"));
         entry(links, UiIcon.Kind.EDIT, "反馈问题", "", () -> visit("/issues/new"));
         entry(links, UiIcon.Kind.CODE, "源代码", "GitHub", () -> visit(""));
@@ -153,20 +178,21 @@ final class SettingsPage {
     }
 
     private LinearLayout section(String title) {
-        TextView heading = activity.text(title, 14, MainActivity.ACCENT, true);
+        TextView heading = activity.text(title, 13, MainActivity.MUTED, false);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         if (!nested || title.equals("新服务器默认设置")) activity.add(page, heading, 19);
         LinearLayout body = activity.column();
-        body.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+        body.setPadding(0, 0, 0, 0);
         body.setBackground(activity.surface(MainActivity.PANEL, MainActivity.PANEL, 18));
-        activity.add(page, body, 7);
+        body.setClipToOutline(true);
+        activity.add(page, body, 9);
         return body;
     }
 
     private void row(LinearLayout parent, String title, TextValue value, RowAction action) {
         LinearLayout row = new LinearLayout(activity);
         row.setMinimumHeight(activity.dp(56));
-        row.setPadding(activity.dp(10), activity.dp(6), activity.dp(8), activity.dp(6));
+        row.setPadding(activity.dp(16), activity.dp(8), activity.dp(14), activity.dp(8));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = activity.text(title, 15, MainActivity.TEXT, false);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
@@ -176,7 +202,7 @@ final class SettingsPage {
         detail.setTextSize(13);
         row.addView(detail);
         if (action != null) {
-            activity.applySelectableBackground(row);
+            row.setBackground(activity.feedback(0));
             row.setFocusable(true);
             row.setOnClickListener(view -> action.run(() -> {
                 if (value != null) detail.setText(value.get());
@@ -191,7 +217,7 @@ final class SettingsPage {
             android.view.View divider = new android.view.View(activity);
             divider.setBackgroundColor(MainActivity.BORDER);
             LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, 1);
-            rule.setMargins(activity.dp(12), 0, activity.dp(12), 0);
+            rule.setMargins(activity.dp(nested ? 16 : 47), 0, activity.dp(16), 0);
             parent.addView(divider, rule);
         }
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -200,11 +226,15 @@ final class SettingsPage {
     private void toggle(LinearLayout parent, String title, String subtitle, boolean checked, ToggleAction action) {
         Switch control = new Switch(activity);
         control.setText(title);
-        control.setPadding(activity.dp(10), 0, activity.dp(10), 0);
-        activity.applySelectableBackground(control);
+        control.setPadding(activity.dp(16), 0, activity.dp(16), 0);
+        control.setBackground(activity.feedback(0));
         control.setTextColor(MainActivity.TEXT);
         control.setTextSize(15);
-        control.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        control.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
+        android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
+            new int[][]{{android.R.attr.state_checked}, {}}, new int[]{MainActivity.ACCENT, MainActivity.MUTED});
+        control.setThumbTintList(tint);
+        control.setTrackTintList(tint.withAlpha(90));
         control.setMinimumHeight(activity.dp(50));
         control.setChecked(checked);
         control.setOnCheckedChangeListener((button, enabled) -> action.run(enabled));
@@ -214,7 +244,7 @@ final class SettingsPage {
 
     private void note(LinearLayout parent, String content) {
         TextView note = activity.text(content, 12, MainActivity.MUTED, false);
-        note.setPadding(activity.dp(10), 0, activity.dp(10), activity.dp(7));
+        note.setPadding(activity.dp(16), 0, activity.dp(16), activity.dp(14));
         activity.add(parent, note, 0);
     }
 
