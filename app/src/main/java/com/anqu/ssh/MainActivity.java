@@ -63,11 +63,11 @@ public final class MainActivity extends Activity {
     static int BG = 0xff0d1015;
     static int PANEL = 0xff171c24;
     static int BORDER = 0xff293340;
-    static final int TEXT = 0xffedf3fa;
+    static int TEXT = 0xffedf3fa;
     static int MUTED = 0xff9faec0;
     static int ACCENT = 0xff82dafa;
-    static final int DANGER = 0xffffb9ad;
-    private static final int AMBER = 0xffffcd80;
+    static int DANGER = 0xffffb9ad;
+    private static int AMBER = 0xffffcd80;
     private static final int[] HEARTBEATS = AppPreferences.HEARTBEATS;
     private final Runnable observer = this::refresh;
     private final ServiceConnection connection = new ServiceConnection() {
@@ -285,7 +285,7 @@ public final class MainActivity extends Activity {
                 for (Profile profile : saved) add(results, serverCard(profile), 10);
                 LinearLayout bar = new LinearLayout(this);
                 bar.setGravity(Gravity.CENTER_VERTICAL);
-                EditText search = new EditText(this);
+                EditText search = new EditText(widgetContext());
                 search.setSingleLine(true);
                 search.setHint("搜索名称、分组、地址或用户");
                 search.setContentDescription("搜索服务器");
@@ -454,7 +454,7 @@ public final class MainActivity extends Activity {
         showingTerminal = false;
         terminalView = null;
         LinearLayout page = scrollPage();
-        pageHeader(page, profile == null ? "添加服务器" : "编辑服务器", this::showHome);
+        pageHeader(page, profile == null ? "添加服务器" : "编辑服务器", this::leaveEditor);
         LinearLayout card = column();
         card.setPadding(dp(15), dp(10), dp(15), dp(15));
         card.setBackground(surface(PANEL, BORDER, 15));
@@ -582,6 +582,7 @@ public final class MainActivity extends Activity {
             });
         }
         showOptions.run();
+        initialForm = formValues();
         protocol.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View row, int position, long id) {
                 showOptions.run();
@@ -591,9 +592,32 @@ public final class MainActivity extends Activity {
         root.requestFocus();
     }
 
+    private java.util.List<Object> initialForm;
+
+    private java.util.List<Object> formValues() {
+        return java.util.Arrays.<Object>asList(displayName.getText().toString(), group.getText().toString(),
+            host.getText().toString(), port.getText().toString(), user.getText().toString(),
+            selectedProtocol(), remember.isChecked(), tmux.isChecked(), heartbeat.getSelectedItemPosition());
+    }
+
+    private void leaveEditor() {
+        if (secret.length() == 0 && keyBytes == null && !removedKey && formValues().equals(initialForm)) {
+            showHome();
+            return;
+        }
+        new QizhouDialog(this, "放弃未保存的更改？")
+            .action("继续编辑", false, null)
+            .destructive("放弃", this::showHome).show();
+    }
+
+    private android.content.Context widgetContext() {
+        return PANEL == 0xffffffff ? new android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar) : this;
+    }
+
     private Spinner selector(String[] labels) {
-        Spinner selector = new Spinner(this);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        android.content.Context theme = widgetContext();
+        Spinner selector = new Spinner(theme);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, labels);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         selector.setAdapter(adapter);
         return selector;
@@ -798,9 +822,11 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (filePage != null) leaveFiles();
+        if (showingTerminal && compact) toggleCompact();
+        else if (filePage != null) leaveFiles();
         else if (showingSettings) leaveSettings();
-        else if (editing || details || showingTerminal) showHome();
+        else if (editing) leaveEditor();
+        else if (details || showingTerminal) showHome();
         else super.onBackPressed();
     }
 
@@ -837,8 +863,8 @@ public final class MainActivity extends Activity {
         else showHome();
     }
 
-    static final String[] PALETTES = {"石墨蓝", "松青", "纯黑"};
-    static final int[] HUES = {0xff82dafa, 0xff8be2c0, 0xffc5b6ff};
+    static final String[] PALETTES = {"石墨蓝", "松青", "纯黑", "云白", "跟随系统"};
+    static final int[] HUES = {0xff82dafa, 0xff8be2c0, 0xffc5b6ff, 0xff1668b4, 0xff8194b0};
 
     int palette() {
         int i = getSharedPreferences("appearance", MODE_PRIVATE).getInt("palette", 0);
@@ -847,11 +873,18 @@ public final class MainActivity extends Activity {
 
     private void applyPalette() {
         int i = palette();
-        BG = new int[]{0xff0d1015, 0xff0c1717, 0xff000000}[i];
-        PANEL = new int[]{0xff171c24, 0xff162724, 0xff131316}[i];
-        BORDER = new int[]{0xff293340, 0xff29423b, 0xff29282f}[i];
-        MUTED = new int[]{0xffa4b0c0, 0xffa9beb6, 0xffb4b1c0}[i];
+        if (i == 4) i = (getResources().getConfiguration().uiMode & 0x30) == 0x20 ? 0 : 3;
+        BG = new int[]{0xff0d1015, 0xff0c1717, 0xff000000, 0xfff2f5f9}[i];
+        PANEL = new int[]{0xff171c24, 0xff162724, 0xff131316, 0xffffffff}[i];
+        BORDER = new int[]{0xff293340, 0xff29423b, 0xff29282f, 0xffd9e1eb}[i];
+        MUTED = new int[]{0xffa4b0c0, 0xffa9beb6, 0xffb4b1c0, 0xff556477}[i];
         ACCENT = HUES[i];
+        TEXT = i == 3 ? 0xff182431 : 0xffedf3fa;
+        DANGER = i == 3 ? 0xffaf3040 : 0xffffb9ad;
+        AMBER = i == 3 ? 0xff945805 : 0xffffcd80;
+        View decor = getWindow().getDecorView();
+        int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        decor.setSystemUiVisibility(i == 3 ? decor.getSystemUiVisibility() | icons : decor.getSystemUiVisibility() & ~icons);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
     }
@@ -911,6 +944,7 @@ public final class MainActivity extends Activity {
             }
             if (service.status().phase() == SshService.Phase.RETRYING)
                 menu.option("立即重连", UiIcon.Kind.REFRESH, service.selected()::retryNow);
+            menu.option("隐藏标题栏", UiIcon.Kind.SCREEN, this::toggleCompact);
             menu.option("查找与复制历史输出", UiIcon.Kind.COPY, this::searchOutput);
             menu.option("回到最新输出", UiIcon.Kind.DOWNLOAD, () -> {
                 if (terminalView != null && service != null) {
@@ -953,6 +987,15 @@ public final class MainActivity extends Activity {
         new QizhouDialog(this, "历史输出").content(box).action("关闭", false, null).show();
     }
 
+    private boolean compact;
+    private LinearLayout terminalHeader;
+    private void toggleCompact() {
+        if (!showingTerminal || terminalHeader == null) return;
+        compact = !compact;
+        terminalHeader.setVisibility(compact ? View.GONE : View.VISIBLE);
+        if (compact) toast("按返回键恢复标题栏");
+    }
+
     private void showTerminal() {
         if (service == null) return;
         closeFiles();
@@ -963,6 +1006,8 @@ public final class MainActivity extends Activity {
         lastStatus = null;
         root.removeAllViews();
         LinearLayout header = new LinearLayout(this);
+        terminalHeader = header;
+        compact = false;
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(4), dp(3), dp(12), dp(3));
         header.setBackgroundColor(PANEL);
@@ -975,7 +1020,7 @@ public final class MainActivity extends Activity {
         header.addView(back, backPlace);
         LinearLayout status = column();
         header.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView target = text(service.profileTitle(), 15, TEXT, true);
+        TextView target = text("#" + service.selected().number + "  " + service.profileTitle(), 15, TEXT, true);
         target.setSingleLine(true);
         target.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(status, target, 0);
@@ -1118,7 +1163,7 @@ public final class MainActivity extends Activity {
         if (status != lastStatus) {
             lastStatus = status;
             statusTitle.setText(status.title());
-            statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? 0xff57dbab
+            statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? (PANEL == 0xffffffff ? 0xff117452 : 0xff57dbab)
                 : status.phase() == SshService.Phase.IDLE ? TEXT : AMBER);
             statusDetail.setText(status.detail());
             statusDetail.setVisibility(status.detail().isEmpty() || "直接连接".equals(status.detail()) ? View.GONE : View.VISIBLE);
@@ -1316,9 +1361,9 @@ public final class MainActivity extends Activity {
     EditText field(LinearLayout parent, String title, String hint, int type, String value) {
         TextView label = text(title, 13, MUTED, true);
         add(parent, label, 6);
-        EditText edit = new EditText(this);
+        EditText edit = new EditText(widgetContext());
         edit.setTextColor(TEXT);
-        edit.setHintTextColor(0xff8b9bac);
+        edit.setHintTextColor(MUTED);
         edit.setTextSize(16);
         edit.setSingleLine(true);
         edit.setInputType(type);
@@ -1401,7 +1446,7 @@ public final class MainActivity extends Activity {
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
         button.setPadding(dp(10), 0, dp(10), 0);
-        int active = primary ? 0xff092135 : TEXT;
+        int active = primary ? (PANEL == 0xffffffff ? 0xffffffff : 0xff092135) : TEXT;
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
             new int[]{0xff738195, active}));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
