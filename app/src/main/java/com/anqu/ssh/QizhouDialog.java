@@ -80,7 +80,8 @@ final class QizhouDialog extends Dialog {
         TextView text = activity.text(message, 14, MainActivity.MUTED, false);
         text.setLineSpacing(dp(4), 1f);
         text.setPadding(dp(10), 0, dp(10), dp(6));
-        text.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_BALANCED);
+        if (android.os.Build.VERSION.SDK_INT >= 29)
+            text.setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED);
         text.setTextIsSelectable(true);
         activity.add(body, text, 1);
         return this;
