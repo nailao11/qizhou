@@ -157,6 +157,7 @@ public final class SshService extends Service {
     }
 
     boolean resume(ServerProfiles.Profile profile) {
+        if (current.matches(profile)) return true;
         for (Session session : live) if (session.matches(profile)) return select(session);
         return false;
     }
@@ -195,6 +196,13 @@ public final class SshService extends Service {
         String profileId() { return profileId; }
 
         String profileTitle() { return profileTitle; }
+        void rename(String name) { profileTitle = name; }
+        private long onlineSince;
+        String elapsed() {
+            if (status.phase() != Phase.ONLINE || onlineSince == 0) return "";
+            long seconds = (android.os.SystemClock.elapsedRealtime() - onlineSince) / 1000;
+            return String.format(java.util.Locale.ROOT, " · %02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        }
 
         boolean matches(ServerProfiles.Profile profile) {
             return run != null && profile != null && profileId.equals(profile.id())
@@ -260,6 +268,10 @@ public final class SshService extends Service {
         }
 
         private void update(Status next) {
+            if (next.phase() == Phase.ONLINE && status.phase() != Phase.ONLINE) {
+                onlineSince = android.os.SystemClock.elapsedRealtime();
+                getSharedPreferences("last_online", MODE_PRIVATE).edit().putLong(profileId, System.currentTimeMillis()).apply();
+            }
             status = next;
             if (foreground) getSystemService(NotificationManager.class).notify(NOTICE, notification());
             changed();

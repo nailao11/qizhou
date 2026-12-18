@@ -132,7 +132,12 @@ final class FilePage implements AutoCloseable {
         activity.addTool(toolbar, UiIcon.Kind.UPLOAD, "上传", this::pickUpload);
         selectionButton = activity.addTool(toolbar, UiIcon.Kind.SELECT, "多选", () -> setSelecting(!selecting));
         activity.addTool(toolbar, UiIcon.Kind.SEARCH, "搜索", this::search);
-        activity.add(title, toolbar, 10);
+        android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(activity);
+        tools.setFillViewport(true);
+        toolbar.setMinimumWidth(activity.dp(324));
+        for (int i = 0; i < toolbar.getChildCount(); i++) toolbar.getChildAt(i).getLayoutParams().width = activity.dp(50);
+        tools.addView(toolbar, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
+        activity.add(title, tools, 10);
 
         progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);

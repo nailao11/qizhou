@@ -1,3 +1,4 @@
+import sys
 import socket
 import threading
 import queue
@@ -105,10 +106,22 @@ with socket.socket() as listener:
     input_text("端口", "22")
     input_text("用户名", "demo")
     input_text("服务器密码", "fixture")
-    tap("保存并连接")
+    if "--upgrade" in sys.argv:
+        Path("screenshots").mkdir(exist_ok=True)
+        tap("保存服务器")
+        time.sleep(2)
+        adb("shell", "am", "force-stop", "com.anqu.ssh")
+        assert b"Success" in adb("install", "-r", "qizhou-v0.8.0.apk")
+        adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
+        time.sleep(2)
+        tap("Local")
+    else:
+        tap("保存并连接")
     tap("确认并信任")
     time.sleep(2)
     tab(1)
+    if "--upgrade" in sys.argv:
+        sys.exit(0)
     Path("screenshots/terminal.png").write_bytes(adb("exec-out", "screencap", "-p"))
     tap("会话管理")
     tap("查找与复制历史输出")

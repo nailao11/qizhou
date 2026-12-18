@@ -65,6 +65,9 @@ final class QizhouDialog extends Dialog {
         boolean danger = icon == UiIcon.Kind.TRASH;
         Button button = activity.button(title, false);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        button.setSingleLine(false);
+        button.setMaxLines(2);
+        button.setBackground(activity.feedback(12));
         button.setPaddingRelative(activity.dp(11), 0, activity.dp(12), 0);
         if (danger) button.setTextColor(MainActivity.DANGER);
         if (icon != null) activity.addButtonIcon(button, icon, danger ? MainActivity.DANGER : MainActivity.ACCENT);
@@ -72,7 +75,7 @@ final class QizhouDialog extends Dialog {
             dismiss();
             action.run();
         });
-        activity.add(body, button, 6);
+        activity.add(body, button, 2);
         return this;
     }
 
@@ -104,7 +107,9 @@ final class QizhouDialog extends Dialog {
             button.setTextColor(MainActivity.DANGER);
         }
         button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, activity.dp(48), 1);
+        button.setSingleLine(false);
+        button.setMaxLines(2);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, -2, 1);
         if (footer.getChildCount() != 0) place.leftMargin = activity.dp(7);
         footer.addView(button, place);
         return this;

@@ -324,6 +324,8 @@ final class SettingsPage {
         slider.setContentDescription("终端字号");
         slider.setMin(10);
         slider.setMax(28);
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(MainActivity.ACCENT));
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(MainActivity.ACCENT));
         slider.setMinimumHeight(activity.dp(48));
         slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(android.widget.SeekBar bar, int value, boolean user) {

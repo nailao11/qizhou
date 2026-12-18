@@ -124,6 +124,7 @@ public final class MainActivity extends Activity {
     private boolean details;
     private String detailId, restoredDirectory;
     private boolean editorFiles;
+    private int restoredProtocol = -1;
     private boolean resumeTerminal = true;
 
     private String groupOf(Profile profile) {
@@ -222,7 +223,8 @@ public final class MainActivity extends Activity {
             showEditor(saved, state.getBoolean("files"));
             String[] draft = state.getStringArray("draft");
             if (draft == null || draft.length != 5) return;
-            protocol.setSelection(state.getInt("protocol"));
+            restoredProtocol = state.getInt("protocol");
+            protocol.setSelection(restoredProtocol);
             heartbeat.setSelection(state.getInt("heartbeat"));
             remember.setChecked(state.getBoolean("remember"));
             tmux.setChecked(state.getBoolean("tmux"));
@@ -424,7 +426,10 @@ public final class MainActivity extends Activity {
         row.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
         LinearLayout info = column();
         info.setPadding(dp(12), 0, 0, 0);
-        add(info, text(profile.title(), 16, TEXT, true), 0);
+        TextView title = text(profile.title(), 16, TEXT, true);
+        title.setMaxLines(2);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(info, title, 0);
         TextView address = text(profile.user() + "@" + profile.address(), 13, MUTED, false);
         address.setTextDirection(View.TEXT_DIRECTION_LTR);
         address.setMaxLines(1);
@@ -434,7 +439,7 @@ public final class MainActivity extends Activity {
         row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
         row.setOnClickListener(v -> openProfile(profile, profile.protocol() != Protocol.SSH));
         row.setOnLongClickListener(v -> { serverOptions(profile, pinned); return true; });
-        row.addView(iconButton(UiIcon.Kind.MORE, profile.title() + "的操作",
+        row.addView(iconButton(UiIcon.Kind.FORWARD, profile.title() + "的详情",
             () -> serverDetails(profile, pinned)), new LinearLayout.LayoutParams(dp(48), dp(48)));
         card.addView(row);
         return card;
@@ -453,6 +458,17 @@ public final class MainActivity extends Activity {
         address.setTextIsSelectable(true);
         add(summary, address, 6);
         add(summary, text(p.protocol().label + (groupOf(p).isEmpty() ? "" : "   ·   " + groupOf(p)), 13, ACCENT, false), 10);
+        long last = getSharedPreferences("last_online", MODE_PRIVATE).getLong(p.id(), 0);
+        if (last > 0) add(summary, text("最近连接  " + java.text.DateFormat.getDateTimeInstance(
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new java.util.Date(last)), 13, MUTED, false), 8);
+        if (service != null) {
+            long count = service.sessions().stream().filter(item -> item.matches(p)).count();
+            if (count > 0) {
+                Button active = button("活动会话  ·  " + count, false);
+                active.setOnClickListener(v -> sessions());
+                add(summary, active, 10);
+            }
+        }
         add(page, summary, 16);
         if (p.protocol() == Protocol.SSH) {
             Button shell = button("打开终端", true);
@@ -492,6 +508,22 @@ public final class MainActivity extends Activity {
                     android.content.ClipData.newPlainText("主机地址", profile.host()));
                 if (android.os.Build.VERSION.SDK_INT < 33) toast("已复制主机地址");
             })
+            .option("复制用户名", UiIcon.Kind.COPY, () -> {
+                getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("用户名", profile.user()));
+                if (Build.VERSION.SDK_INT < 33) toast("已复制用户名");
+            })
+            .option("复制配置", UiIcon.Kind.PLUS, () -> {
+                showEditor(null, false);
+                displayName.setText(profile.title() + " 副本");
+                group.setText(groupOf(profile));
+                restoredProtocol = profile.protocol().ordinal();
+                protocol.setSelection(restoredProtocol);
+                host.setText(profile.host());
+                port.setText(Integer.toString(profile.port()));
+                user.setText(profile.user());
+                tmux.setChecked(profile.restore());
+                for (int i = 0; i < HEARTBEATS.length; i++) if (HEARTBEATS[i] == profile.heartbeat()) heartbeat.setSelection(i);
+            })
             .option("编辑服务器", UiIcon.Kind.EDIT, () -> showEditor(profile, false))
             .option("移除服务器", UiIcon.Kind.TRASH, () -> confirmRemove(profile))
             .action("关闭", false, null).show();
@@ -503,6 +535,7 @@ public final class MainActivity extends Activity {
             .action("取消", false, null).destructive("移除", () -> {
                 try {
                     profiles.remove(profile);
+                    getSharedPreferences("last_online", MODE_PRIVATE).edit().remove(profile.id()).apply();
                     getSharedPreferences("groups", MODE_PRIVATE).edit().remove(profile.id()).apply();
                     getSharedPreferences("favorites", MODE_PRIVATE).edit().remove(profile.id()).apply();
                     if (service != null) for (SshService.Session session : service.sessions())
@@ -519,6 +552,7 @@ public final class MainActivity extends Activity {
         closeFiles();
         clearKey();
         removedKey = false;
+        restoredProtocol = -1;
         editorFiles = openFilesAfterSaving;
         details = false;
         editingProfile = profile;
@@ -633,11 +667,12 @@ public final class MainActivity extends Activity {
             Protocol mode = selectedProtocol();
             boolean ssh = mode == Protocol.SSH;
             if (mode != previous[0]) {
-                if (port.getText().toString().equals(Integer.toString(previous[0].port))) {
+                if (mode.ordinal() != restoredProtocol && port.getText().toString().equals(Integer.toString(previous[0].port))) {
                     port.setText(Integer.toString(mode.port));
                 }
                 secret.setText("");
             }
+            restoredProtocol = -1;
             previous[0] = mode;
             ftpNote.setVisibility(mode == Protocol.FTP ? View.VISIBLE : View.GONE);
             keyButton.setVisibility(ssh ? View.VISIBLE : View.GONE);
@@ -1017,7 +1052,7 @@ public final class MainActivity extends Activity {
         if (service == null) return;
         QizhouDialog menu = new QizhouDialog(this, "会话管理");
         for (SshService.Session session : service.sessions()) {
-            menu.option("#" + session.number + "  " + session.profileTitle() + " · " + session.status().title(),
+            menu.option("#" + session.number + "  " + session.profileTitle() + " · " + session.status().title() + session.elapsed(),
                 session.selectedNow() && showingTerminal ? UiIcon.Kind.CHECK : UiIcon.Kind.TERMINAL, () -> {
                     if (service != null && service.select(session)) showTerminal();
                     else toast("会话已结束");
@@ -1030,6 +1065,21 @@ public final class MainActivity extends Activity {
             }
             if (service.status().phase() == SshService.Phase.RETRYING)
                 menu.option("立即重连", UiIcon.Kind.REFRESH, service.selected()::retryNow);
+            SshService.Session target = service.selected();
+            if (target.active()) menu.option("重命名会话", UiIcon.Kind.EDIT, () -> {
+                LinearLayout box = column();
+                EditText name = field(box, "会话名称", "仅用于当前连接", InputType.TYPE_CLASS_TEXT, target.profileTitle());
+                name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
+                new QizhouDialog(this, "重命名会话").content(box)
+                    .action("取消", false, null)
+                    .action("确定", true, () -> {
+                        String title = name.getText().toString().trim();
+                        if (!title.isEmpty() && target.active() && target.selectedNow()) {
+                            target.rename(title);
+                            showTerminal();
+                        }
+                    }).show();
+            });
             menu.option("隐藏标题栏", UiIcon.Kind.SCREEN, this::toggleCompact);
             menu.option("查找与复制历史输出", UiIcon.Kind.COPY, this::searchOutput);
             menu.option("回到最新输出", UiIcon.Kind.BOTTOM, () -> {
@@ -1307,7 +1357,7 @@ public final class MainActivity extends Activity {
         if (service == null || terminalView == null) return;
         SshService.Session target = service.selected();
         TerminalView destination = terminalView;
-        if (preferences.enabled("confirm_paste") || paste.chars().anyMatch(Character::isISOControl) || paste.contains("\n") || paste.contains("\r") || paste.contains("\t")) {
+        if (preferences.enabled("confirm_paste") || paste.chars().anyMatch(Character::isISOControl)) {
             new QizhouDialog(this, "粘贴到远程终端？")
                 .message("#" + target.number + "  " + target.profileTitle() + "\n" + target.endpoint()
                     + "\n\n" + paste.split("\\r\\n|\\r|\\n", -1).length + " 行 · " + paste.length() + " 个字符"

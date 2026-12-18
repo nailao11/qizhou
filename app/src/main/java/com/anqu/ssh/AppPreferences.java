@@ -12,7 +12,6 @@ final class AppPreferences {
         FileOrder(String label) { this.label = label; }
     }
 
-    static final int[] TERMINAL_SIZES = {12, 13, 15, 17, 19, 21};
     static final int[] HEARTBEATS = {5, 15, 30, 60};
 
     private final SharedPreferences values;

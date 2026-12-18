@@ -91,6 +91,7 @@ final class ServerProfiles {
             sealed.isEmpty() ? "" : profile.keyName(), sealed);
         ArrayList<Profile> next = new ArrayList<>(profiles);
         Profile existing = find(profile.id());
+        if (existing == null && next.size() >= MAX_COUNT) throw new IOException();
         if (existing == null) next.add(entry);
         else next.set(next.indexOf(existing), entry);
         commit(next);
@@ -191,7 +192,7 @@ final class ServerProfiles {
     static final int MAX_BYTES = 1048576;
     static final int MAX_COUNT = 500;
     String exportJson() throws Exception {
-        if (damaged || profiles.size() > MAX_COUNT) throw new IOException();
+        if ((damaged && profiles.isEmpty()) || profiles.size() > MAX_COUNT) throw new IOException();
         JSONArray list = new JSONArray();
         for (Profile p : profiles) {
             list.put(new JSONObject().put("name", p.name()).put("host", p.host())
