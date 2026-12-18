@@ -99,6 +99,11 @@ final class FilePage implements AutoCloseable {
         this.fileOrder = fileOrder;
         session = new FileSession(profile, credentials, this::verify);
         LinearLayout title = activity.pageHeader(root, "文件管理", activity::leaveFiles);
+        LinearLayout navigation = (LinearLayout) title.getChildAt(0);
+        navigation.addView(activity.iconButton(UiIcon.Kind.CLOSE, "退出文件管理", () -> {
+            if (busy && changing) handleBack(activity::closeFileScreen);
+            else activity.closeFileScreen();
+        }), new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
         folderBar = activity.column();
         folderBar.setForeground(activity.feedback(14));
         folderBar.setPadding(activity.dp(13), activity.dp(9), activity.dp(13), activity.dp(10));

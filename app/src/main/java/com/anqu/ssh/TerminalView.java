@@ -120,7 +120,48 @@ final class TerminalView extends View {
         canvas.restoreToCount(saved);
     }
 
+    private Runnable restore;
+    private float startX, startY;
+    private int edge;
+
+    void restoreOnSwipe(Runnable action) {
+        restore = action;
+        edge = 0;
+    }
+
+    private boolean restoreSwipe(MotionEvent event) {
+        if (restore == null) return false;
+        float density = getResources().getDisplayMetrics().density;
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                startX = event.getX();
+                startY = event.getY();
+                edge = startX < 24 * density ? 1 : startX > getWidth() - 24 * density ? -1 : 0;
+            }
+            case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> edge = 0;
+            case MotionEvent.ACTION_MOVE -> {
+                if (Math.abs(event.getY() - startY) > 48 * density) edge = 0;
+            }
+            case MotionEvent.ACTION_UP -> {
+                float distance = edge * (event.getX() - startX);
+                edge = 0;
+                if (distance >= 72 * density && Math.abs(event.getY() - startY) < distance / 2
+                    && event.getEventTime() - event.getDownTime() < 650) {
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    gestures.onTouchEvent(cancel);
+                    zoom.onTouchEvent(cancel);
+                    cancel.recycle();
+                    restore.run();
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (restoreSwipe(event)) return true;
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) pinching = false;
         if (event.getPointerCount() > 1 && !pinching) {
             pinching = true;
@@ -183,10 +224,12 @@ final class TerminalView extends View {
     void specialKey(int code) { sendKey(code, null); }
 
     @Override public boolean onKeyDown(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_BACK) return false;
         return sendKey(code, event) || super.onKeyDown(code, event);
     }
 
     private boolean sendKey(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_BACK) return false;
         TerminalEmulator emulator = state.emulator();
         int modifiers = 0;
         if (ctrl || (event != null && event.isCtrlPressed())) modifiers |= KeyHandler.KEYMOD_CTRL;

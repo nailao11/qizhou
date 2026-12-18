@@ -124,6 +124,9 @@ public final class MainActivity extends Activity {
     private boolean details;
     private String detailId, restoredDirectory;
     private boolean editorFiles;
+    private boolean editorFromTerminal;
+    private String editorFromDetail;
+    private String filesFromDetail;
     private int restoredProtocol = -1;
     private boolean resumeTerminal = true;
 
@@ -156,7 +159,24 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         UpdateDownload.clean(this);
         applyPalette();
-        root = new LinearLayout(this);
+        root = new LinearLayout(this) {
+            private boolean trackingBack;
+
+            @Override public boolean dispatchKeyEventPreIme(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && showingTerminal && (compact || trackingBack || !keyboardVisible())) {
+                    if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                        if (event.getRepeatCount() == 0) trackingBack = true;
+                        return true;
+                    }
+                    if (event.getAction() == KeyEvent.ACTION_UP && trackingBack) {
+                        trackingBack = false;
+                        if (!event.isCanceled()) navigateBack();
+                        return true;
+                    }
+                }
+                return super.dispatchKeyEventPreIme(event);
+            }
+        };
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
         root.setFocusableInTouchMode(true);
@@ -198,6 +218,8 @@ public final class MainActivity extends Activity {
         } else if (editing) {
             out.putString("editor", editingProfile == null ? "" : editingProfile.id());
             out.putBoolean("files", editorFiles);
+            out.putBoolean("editorTerminal", editorFromTerminal);
+            out.putString("editorDetail", editorFromDetail);
             out.putStringArray("draft", new String[]{displayName.getText().toString(), group.getText().toString(),
                 host.getText().toString(), port.getText().toString(), user.getText().toString()});
             out.putInt("protocol", protocol.getSelectedItemPosition());
@@ -221,6 +243,8 @@ public final class MainActivity extends Activity {
         } else if (state.containsKey("editor")) {
             Profile saved = profiles.find(state.getString("editor"));
             showEditor(saved, state.getBoolean("files"));
+            editorFromTerminal = state.getBoolean("editorTerminal");
+            editorFromDetail = state.getString("editorDetail");
             String[] draft = state.getStringArray("draft");
             if (draft == null || draft.length != 5) return;
             restoredProtocol = state.getInt("protocol");
@@ -251,11 +275,13 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        syncBack();
         if (service != null) service.setActivityVisible(true);
     }
 
     @Override protected void onStop() {
         visible = false;
+        syncBack();
         if (service != null) service.setActivityVisible(false);
         super.onStop();
     }
@@ -284,6 +310,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout scrollPage() {
+        syncBack();
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -296,12 +323,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused) applySystemBars();
         if (focused && (canShowUpdate() || canShowManualUpdate())) updates.showPending();
     }
 
     private void showHome() {
         getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         details = false;
+        if (root != null) getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
         if (root != null) root.post(updates::showPending);
         closeFiles();
         clearKey();
@@ -389,6 +418,7 @@ public final class MainActivity extends Activity {
                     public void onTextChanged(CharSequence s, int start, int before, int count) {}
                     public void afterTextChanged(android.text.Editable value) {
                         filter = value.toString();
+                        syncBack();
                         String query = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
                         int matches = 0;
                         for (int i = 0; i < index.size(); i++) {
@@ -405,6 +435,7 @@ public final class MainActivity extends Activity {
                 search.setSelection(search.length());
             } else {
                 filter = "";
+                syncBack();
                 for (Profile profile : saved) add(results, serverCard(profile), 10);
             }
             add(page, results, 0);
@@ -553,6 +584,8 @@ public final class MainActivity extends Activity {
         clearKey();
         removedKey = false;
         restoredProtocol = -1;
+        editorFromTerminal = showingTerminal;
+        editorFromDetail = details ? detailId : null;
         editorFiles = openFilesAfterSaving;
         details = false;
         editingProfile = profile;
@@ -707,14 +740,27 @@ public final class MainActivity extends Activity {
             selectedProtocol(), remember.isChecked(), tmux.isChecked(), heartbeat.getSelectedItemPosition());
     }
 
+    private void returnToSource(boolean terminal, String id) {
+        if (editing) {
+            secret.setText("");
+            clearKey();
+            editing = false;
+        }
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+        Profile p = id == null ? null : profiles.find(id);
+        if (terminal && service != null && service.active()) showTerminal();
+        else if (p != null) serverDetails(p, getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(p.id(), false));
+        else showHome();
+    }
+
     private void leaveEditor() {
         if (secret.length() == 0 && keyBytes == null && !removedKey && formValues().equals(initialForm)) {
-            showHome();
+            returnToSource(editorFromTerminal, editorFromDetail);
             return;
         }
         new QizhouDialog(this, "放弃未保存的更改？")
             .action("继续编辑", false, null)
-            .destructive("放弃", this::showHome).show();
+            .destructive("放弃", () -> returnToSource(editorFromTerminal, editorFromDetail)).show();
     }
 
     private android.content.Context widgetContext() {
@@ -910,6 +956,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openFiles(Profile profile, Credentials credentials) {
+        filesFromDetail = details ? detailId : null;
         details = false;
         returnToTerminal = showingTerminal;
         showingTerminal = false;
@@ -920,6 +967,7 @@ public final class MainActivity extends Activity {
         root.removeAllViews();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
         filePage = new FilePage(this, root, profile, credentials, preferences.fileOrder(), restoredDirectory);
+        syncBack();
         restoredDirectory = null;
     }
 
@@ -928,10 +976,9 @@ public final class MainActivity extends Activity {
         closeFileScreen();
     }
 
-    private void closeFileScreen() {
+    void closeFileScreen() {
         closeFiles();
-        if (returnToTerminal && service != null) showTerminal();
-        else showHome();
+        returnToSource(returnToTerminal, filesFromDetail);
     }
 
     private void closeFiles() {
@@ -940,13 +987,48 @@ public final class MainActivity extends Activity {
         filePage = null;
     }
 
+    private Runnable unregisterBack;
+    private int backMode;
+
+    private boolean keyboardVisible() {
+        if (Build.VERSION.SDK_INT >= 30 && root.getRootWindowInsets() != null)
+            return root.getRootWindowInsets().isVisible(WindowInsets.Type.ime());
+        android.graphics.Rect frame = new android.graphics.Rect();
+        root.getWindowVisibleDisplayFrame(frame);
+        return root.getRootView().getHeight() - frame.bottom > dp(112);
+    }
+
+    private void syncBack() {
+        if (Build.VERSION.SDK_INT < 33) return;
+        boolean nested = showingTerminal || filePage != null || showingSettings || editing || details || !filter.isEmpty();
+        int mode = !visible || !nested ? 0 : showingTerminal && compact ? 2 : 1;
+        if (backMode == mode) return;
+        if (unregisterBack != null) unregisterBack.run();
+        unregisterBack = null;
+        backMode = mode;
+        if (mode == 0) return;
+        android.window.OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+        android.window.OnBackInvokedCallback callback = this::navigateBack;
+        dispatcher.registerOnBackInvokedCallback(mode == 2
+            ? android.window.OnBackInvokedDispatcher.PRIORITY_OVERLAY
+            : android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+        unregisterBack = () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+    }
+
     @Override public void onBackPressed() {
+        navigateBack();
+    }
+
+    private void navigateBack() {
         if (showingTerminal && compact) toggleCompact();
         else if (filePage != null) leaveFiles();
         else if (showingSettings) leaveSettings();
         else if (editing) leaveEditor();
         else if (details || showingTerminal) showHome();
-        else super.onBackPressed();
+        else if (!filter.isEmpty()) {
+            filter = "";
+            showHome();
+        } else super.onBackPressed();
     }
 
     void imported() {
@@ -1003,11 +1085,27 @@ public final class MainActivity extends Activity {
         TEXT = i == 3 ? 0xff182431 : 0xffedf3fa;
         DANGER = i == 3 ? 0xffaf3040 : 0xffffb9ad;
         AMBER = i == 3 ? 0xff945805 : 0xffffcd80;
-        View decor = getWindow().getDecorView();
-        int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        decor.setSystemUiVisibility(i == 3 ? decor.getSystemUiVisibility() | icons : decor.getSystemUiVisibility() & ~icons);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        applySystemBars();
+    }
+
+    private void applySystemBars() {
+        boolean light = PANEL == android.graphics.Color.WHITE;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light ? mask : 0, mask);
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(light ? decor.getSystemUiVisibility() | icons : decor.getSystemUiVisibility() & ~icons);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(BG);
+            getWindow().setNavigationBarColor(BG);
+        }
     }
 
     void setPalette(int index) {
@@ -1051,6 +1149,7 @@ public final class MainActivity extends Activity {
     private void sessions() {
         if (service == null) return;
         QizhouDialog menu = new QizhouDialog(this, "会话管理");
+        if (service.hasSessions()) menu.section("活动连接");
         for (SshService.Session session : service.sessions()) {
             menu.option("#" + session.number + "  " + session.profileTitle() + " · " + session.status().title() + session.elapsed(),
                 session.selectedNow() && showingTerminal ? UiIcon.Kind.CHECK : UiIcon.Kind.TERMINAL, () -> {
@@ -1059,6 +1158,7 @@ public final class MainActivity extends Activity {
                 });
         }
         if (showingTerminal) {
+            menu.section("当前终端");
             Profile profile = profiles.find(service.profileId());
             if (service.matches(profile) && !profile.restore()) {
                 menu.option("新建同主机会话", UiIcon.Kind.PLUS, () -> connectProfile(profile, false));
@@ -1089,6 +1189,7 @@ public final class MainActivity extends Activity {
                 }
             });
             menu.option("终端设置", UiIcon.Kind.SETTINGS, this::showSettings);
+            menu.section("服务器");
             menu.option("选择其他服务器", UiIcon.Kind.SERVER, this::showHome);
         }
         menu.action("关闭", false, null).show();
@@ -1101,11 +1202,17 @@ public final class MainActivity extends Activity {
 
     private boolean compact;
     private LinearLayout terminalHeader;
+    private ImageButton restoreHeader;
     private void toggleCompact() {
         if (!showingTerminal || terminalHeader == null) return;
         compact = !compact;
         terminalHeader.setVisibility(compact ? View.GONE : View.VISIBLE);
-        if (compact) toast("按返回键恢复标题栏");
+        terminalView.restoreOnSwipe(compact ? () -> {
+            if (showingTerminal && compact) toggleCompact();
+        } : null);
+        restoreHeader.setVisibility(compact ? View.VISIBLE : View.GONE);
+        syncBack();
+        if (compact) restoreHeader.announceForAccessibility("标题栏已隐藏，返回或点按显示标题栏可恢复");
     }
 
     private void showTerminal() {
@@ -1150,7 +1257,7 @@ public final class MainActivity extends Activity {
         terminalAction.setOnClickListener(view -> {
             if (service == null) return;
             if (service.active()) new QizhouDialog(this, "断开当前会话？")
-                .message("断开将结束 SSH 连接。返回首页可保留会话。")
+                .message("将结束「" + service.profileTitle() + "」的 SSH 连接。返回首页可保留会话。")
                 .action("取消", false, null)
                 .destructive("断开", () -> { if (service == null) return;
                     service.stopConnection();
@@ -1172,6 +1279,9 @@ public final class MainActivity extends Activity {
         LinearLayout tools = new LinearLayout(this);
         tools.setPadding(dp(8), dp(3), dp(8), dp(4));
         tools.setBackgroundColor(PANEL);
+        restoreHeader = terminalTool(tools, UiIcon.Kind.RESTORE, "显示标题栏", this::toggleCompact);
+        restoreHeader.setVisibility(View.GONE);
+        syncBack();
         terminalTool(tools, UiIcon.Kind.KEYBOARD, "键盘", () -> terminalView.showKeyboard());
         pasteButton = terminalTool(tools, UiIcon.Kind.PASTE, "粘贴", this::pasteClipboard);
         terminalTool(tools, UiIcon.Kind.COPY, "复制", this::showScreenText);
