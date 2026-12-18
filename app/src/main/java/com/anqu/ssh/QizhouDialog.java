@@ -197,6 +197,17 @@ final class QizhouDialog extends Dialog {
         setCanceledOnTouchOutside(true);
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused || getWindow() == null || android.os.Build.VERSION.SDK_INT < 30) return;
+        android.view.WindowInsetsController bars = getWindow().getDecorView().getWindowInsetsController();
+        if (bars != null) {
+            int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                | android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS;
+            bars.setSystemBarsAppearance(MainActivity.PANEL == Color.WHITE ? mask : 0, mask);
+        }
+    }
+
     @Override protected void onStart() {
         super.onStart();
         Window window = getWindow();

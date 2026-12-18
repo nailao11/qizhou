@@ -323,6 +323,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused) applySystemBars();
         if (focused && (canShowUpdate() || canShowManualUpdate())) updates.showPending();
     }
 
@@ -1084,11 +1085,27 @@ public final class MainActivity extends Activity {
         TEXT = i == 3 ? 0xff182431 : 0xffedf3fa;
         DANGER = i == 3 ? 0xffaf3040 : 0xffffb9ad;
         AMBER = i == 3 ? 0xff945805 : 0xffffcd80;
-        View decor = getWindow().getDecorView();
-        int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        decor.setSystemUiVisibility(i == 3 ? decor.getSystemUiVisibility() | icons : decor.getSystemUiVisibility() & ~icons);
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+        applySystemBars();
+    }
+
+    private void applySystemBars() {
+        boolean light = PANEL == android.graphics.Color.WHITE;
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
+            if (controller != null) {
+                int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                    | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(light ? mask : 0, mask);
+            }
+        } else {
+            View decor = getWindow().getDecorView();
+            int icons = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            decor.setSystemUiVisibility(light ? decor.getSystemUiVisibility() | icons : decor.getSystemUiVisibility() & ~icons);
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            getWindow().setStatusBarColor(BG);
+            getWindow().setNavigationBarColor(BG);
+        }
     }
 
     void setPalette(int index) {
