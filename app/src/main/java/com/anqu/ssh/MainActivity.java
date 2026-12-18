@@ -163,14 +163,14 @@ public final class MainActivity extends Activity {
             private boolean trackingBack;
 
             @Override public boolean dispatchKeyEventPreIme(KeyEvent event) {
-                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && showingTerminal && compact) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && showingTerminal && (compact || trackingBack || !keyboardVisible())) {
                     if (event.getAction() == KeyEvent.ACTION_DOWN) {
                         if (event.getRepeatCount() == 0) trackingBack = true;
                         return true;
                     }
                     if (event.getAction() == KeyEvent.ACTION_UP && trackingBack) {
                         trackingBack = false;
-                        if (!event.isCanceled()) toggleCompact();
+                        if (!event.isCanceled()) navigateBack();
                         return true;
                     }
                 }
@@ -989,6 +989,14 @@ public final class MainActivity extends Activity {
     private Runnable unregisterBack;
     private int backMode;
 
+    private boolean keyboardVisible() {
+        if (Build.VERSION.SDK_INT >= 30 && root.getRootWindowInsets() != null)
+            return root.getRootWindowInsets().isVisible(WindowInsets.Type.ime());
+        android.graphics.Rect frame = new android.graphics.Rect();
+        root.getWindowVisibleDisplayFrame(frame);
+        return root.getRootView().getHeight() - frame.bottom > dp(112);
+    }
+
     private void syncBack() {
         if (Build.VERSION.SDK_INT < 33) return;
         boolean nested = showingTerminal || filePage != null || showingSettings || editing || details || !filter.isEmpty();
@@ -1182,6 +1190,9 @@ public final class MainActivity extends Activity {
         if (!showingTerminal || terminalHeader == null) return;
         compact = !compact;
         terminalHeader.setVisibility(compact ? View.GONE : View.VISIBLE);
+        terminalView.restoreOnSwipe(compact ? () -> {
+            if (showingTerminal && compact) toggleCompact();
+        } : null);
         restoreHeader.setVisibility(compact ? View.VISIBLE : View.GONE);
         syncBack();
         if (compact) restoreHeader.announceForAccessibility("标题栏已隐藏，返回或点按显示标题栏可恢复");
