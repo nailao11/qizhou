@@ -153,6 +153,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        UpdateDownload.clean(this);
         applyPalette();
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -1044,32 +1045,8 @@ public final class MainActivity extends Activity {
     }
 
     void searchOutput() {
-        if (service == null || !showingTerminal) return;
-        String history = service.terminal().history();
-        LinearLayout box = column();
-        EditText query = field(box, "搜索", "输入关键词", InputType.TYPE_CLASS_TEXT, "");
-        TextView result = text("", 13, TEXT, false);
-        result.setTypeface(Typeface.MONOSPACE);
-        result.setTextIsSelectable(true);
-        TextView count = text("", 12, MUTED, false);
-        Button find = button("查找", false);
-        find.setOnClickListener(v -> {
-            String needle = query.getText().toString().trim().toLowerCase(Locale.ROOT);
-            StringBuilder matches = new StringBuilder();
-            int hits = 0;
-            for (String line : history.split("\\n")) {
-                if (line.toLowerCase(Locale.ROOT).contains(needle)) {
-                    if (hits++ < 200) matches.append(line).append('\n');
-                }
-            }
-            result.setText(matches);
-            count.setText(hits + " 行" + (hits > 200 ? " · 显示前 200 行" : ""));
-        });
-        add(box, find, 8);
-        add(box, count, 8);
-        add(box, result, 8);
-        result.setText(history);
-        new QizhouDialog(this, "历史输出").content(box).action("关闭", false, null).show();
+        if (service != null && showingTerminal && terminalView != null)
+            new HistorySearch(this, terminalView, service.terminal());
     }
 
     private boolean compact;
@@ -1481,6 +1458,20 @@ public final class MainActivity extends Activity {
         key.setMinWidth(dp(48));
         key.setMinimumWidth(dp(48));
         key.setOnClickListener(view -> action.run());
+        if ("←↑↓→".contains(label)) {
+            TerminalView owner = terminalView;
+            key.setOnLongClickListener(view -> {
+                view.post(new Runnable() {
+                    public void run() {
+                        if (view.isPressed() && view.isAttachedToWindow() && owner == terminalView) {
+                            action.run();
+                            view.postDelayed(this, 80);
+                        }
+                    }
+                });
+                return true;
+            });
+        }
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, dp(48));
         place.rightMargin = dp(5);
         parent.addView(key, place);

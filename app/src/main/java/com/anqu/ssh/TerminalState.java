@@ -30,9 +30,19 @@ final class TerminalState {
         emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = index == 1 ? 0xffbb9af7 : 0xff94e6be;
     }
 
-    String history() {
-        return emulator.getScreen().getSelectedText(0, -emulator.getScreen().getActiveTranscriptRows(),
-            emulator.mColumns, emulator.mRows - 1);
+    String[] snapshot() {
+        int start = -emulator.getScreen().getActiveTranscriptRows();
+        String[] lines = new String[emulator.mRows - start];
+        for (int y = start; y < emulator.mRows; y++)
+            lines[y - start] = emulator.getScreen().getSelectedText(0, y, emulator.mColumns, y);
+        return lines;
+    }
+
+    boolean locate(int row, String original) {
+        int y = row - emulator.getScreen().getActiveTranscriptRows();
+        if (y >= emulator.mRows || !original.equals(emulator.getScreen().getSelectedText(0, y, emulator.mColumns, y))) return false;
+        scroll(y - topRow - emulator.mRows / 3);
+        return true;
     }
 
     void reset() {

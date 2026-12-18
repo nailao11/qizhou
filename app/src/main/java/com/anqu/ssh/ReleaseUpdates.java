@@ -88,6 +88,7 @@ final class ReleaseUpdates {
                 boolean newer = release != null && isNewer(tag, installed);
                 if (newer && !hasApk(release.getJSONArray("assets")))
                     throw new IOException("Missing APK");
+                long length = newer ? apkLength(release.optJSONArray("assets"), tag) : 0;
                 String notes = newer ? release.optString("body", "").trim() : "";
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
@@ -96,11 +97,17 @@ final class ReleaseUpdates {
                     if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
                         direct = feedback && activity.canShowManualUpdate();
                         if (feedback) report("发现新版本 " + tag + "，可前往发布页下载。");
-                        pending = () -> new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
-                            .message(notes.isEmpty() ? "前往发布页查看新版并下载安装包。" : notes)
+                        pending = () -> {
+                            QizhouDialog dialog = new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
+                            .message((length > 0 ? String.format(java.util.Locale.ROOT, "%.1f MB\n\n", length / 1048576.0) : "")
+                                + (notes.isEmpty() ? "新版本已发布" : notes))
                             .option("忽略此版本", UiIcon.Kind.CLOSE, () -> prefs.edit().putString("ignored", tag).apply())
-                            .action("稍后", false, null)
-                            .action("查看新版", true, () -> open(tag)).show();
+                            .action("稍后", false, null);
+                            if (length > 0) dialog.option("GitHub 发布页", UiIcon.Kind.LINK, () -> open(tag))
+                                .action("下载更新", true, () -> new UpdateDownload(activity, tag, length, () -> open(tag)).start());
+                            else dialog.action("查看新版", true, () -> open(tag));
+                            dialog.show();
+                        };
                         showPending();
                     } else {
                         if (feedback) report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
@@ -148,6 +155,19 @@ final class ReleaseUpdates {
             if (difference != 0) return difference > 0;
         }
         return false;
+    }
+
+    private static long apkLength(JSONArray assets, String tag) throws Exception {
+        String apk = "qizhou-" + tag + ".apk";
+        long size = 0;
+        boolean checksum = false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject item = assets.getJSONObject(i);
+            if (!"uploaded".equals(item.optString("state"))) continue;
+            if (apk.equals(item.optString("name"))) size = item.optLong("size");
+            if ((apk + ".sha256").equals(item.optString("name"))) checksum = true;
+        }
+        return checksum && size > 0 && size <= 134217728 ? size : 0;
     }
 
     private static boolean hasApk(JSONArray assets) throws Exception {
