@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -28,6 +28,16 @@ final class UiIcon extends Drawable {
         canvas.translate(getBounds().left, getBounds().top);
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         switch (kind) {
+            case ALERT -> {
+                canvas.drawCircle(12, 12, 9, paint);
+                line(canvas, 12, 7.5f, 12, 12.5f);
+                canvas.drawPoint(12, 16, paint);
+            }
+            case RESTORE -> {
+                canvas.drawRoundRect(3, 4, 21, 20, 3, 3, paint);
+                line(canvas, 3, 9, 21, 9);
+                line(canvas, 9, 16, 12, 13, 15, 16);
+            }
             case KEYBOARD -> {
                 canvas.drawRoundRect(2,5,22,19,3,3,paint);
                 for (int y : new int[]{9,12})

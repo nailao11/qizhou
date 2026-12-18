@@ -183,10 +183,12 @@ final class TerminalView extends View {
     void specialKey(int code) { sendKey(code, null); }
 
     @Override public boolean onKeyDown(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_BACK) return false;
         return sendKey(code, event) || super.onKeyDown(code, event);
     }
 
     private boolean sendKey(int code, KeyEvent event) {
+        if (code == KeyEvent.KEYCODE_BACK) return false;
         TerminalEmulator emulator = state.emulator();
         int modifiers = 0;
         if (ctrl || (event != null && event.isCtrlPressed())) modifiers |= KeyHandler.KEYMOD_CTRL;

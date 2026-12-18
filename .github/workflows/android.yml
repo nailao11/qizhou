@@ -11,6 +11,10 @@ permissions:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 36]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -27,7 +31,7 @@ jobs:
         run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: qizhou-debug
+          name: qizhou-debug-${{ matrix.api }}
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Enable emulator acceleration
         if: github.event_name != 'push'
@@ -41,7 +45,7 @@ jobs:
         if: github.event_name != 'push'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
+          api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: true
           script: |
@@ -51,5 +55,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name != 'push'
         with:
-          name: qizhou-screenshots
+          name: qizhou-screenshots-${{ matrix.api }}
           path: screenshots/*.png
