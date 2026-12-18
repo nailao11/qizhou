@@ -35,6 +35,8 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - if: github.event_name != 'push'
+        run: python3 -m pip install paramiko==3.5.1
       - name: Capture app screenshots
         if: github.event_name != 'push'
         uses: reactivecircus/android-emulator-runner@v2
@@ -45,8 +47,9 @@ jobs:
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
             python3 scripts/screenshots.py
+            python3 scripts/sessions.py
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'push'
+        if: always() && github.event_name != 'push'
         with:
           name: qizhou-screenshots
           path: screenshots/*.png

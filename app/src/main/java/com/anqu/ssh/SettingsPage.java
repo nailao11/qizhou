@@ -29,6 +29,20 @@ final class SettingsPage {
 
     private final Runnable leave, background;
     private boolean nested;
+    private String route = "";
+    boolean isAbout() { return route.equals("关于栖舟"); }
+    String route() { return route; }
+    void restore(String name) {
+        switch (name) {
+            case "关于栖舟" -> about();
+            case "终端设置" -> terminal();
+            case "界面主题" -> appearance();
+            case "安全与数据" -> security();
+            case "文件管理" -> files();
+            case "连接设置" -> connections();
+            case "系统设置" -> system();
+        }
+    }
     private TextView preview;
 
     boolean back() {
@@ -38,6 +52,8 @@ final class SettingsPage {
     }
 
     private void start(String title, boolean child) {
+        if (isAbout()) activity.leaveAbout();
+        route = title;
         nested = child;
         page.removeAllViews();
         activity.pageHeader(page, title, leave);
@@ -55,6 +71,7 @@ final class SettingsPage {
         LinearLayout network = section("连接与系统");
         entry(network, UiIcon.Kind.LINK, "连接设置", "默认参数", this::connections);
         entry(network, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
+        entry(network, UiIcon.Kind.SERVER, "安全与数据", "指纹与备份", this::security);
         entry(section("应用"), UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
     }
 
@@ -91,25 +108,39 @@ final class SettingsPage {
         }
     }
 
-    private void terminal() {
+    void terminal() {
         start("终端设置", true);
-        preview = activity.text("user@server:~$ pwd\n/home/user\nuser@server:~$ ▌", preferences.terminalSize(), 0xffa9e8d2, false);
+        preview = activity.text("user@server:~$ pwd\n/home/user\nuser@server:~$ ▌", preferences.terminalSize(), TerminalState.INK[preferences.scheme()], false);
         preview.setTypeface(Typeface.MONOSPACE);
         int gap = activity.dp(16);
         preview.setPadding(gap, gap, gap, gap);
-        preview.setBackground(activity.surface(0xff080c11, MainActivity.BORDER, 14));
+        preview.setBackground(activity.surface(TerminalState.PAPER[preferences.scheme()], MainActivity.BORDER, 14));
         activity.add(page, preview, 16);
         LinearLayout terminal = section("终端");
+        row(terminal, "终端配色", () -> TerminalState.NAMES[preferences.scheme()], refresh -> {
+            QizhouDialog picker = new QizhouDialog(activity, "终端配色");
+            for (int i = 0; i < TerminalState.NAMES.length; i++) {
+                int index = i;
+                picker.option(TerminalState.NAMES[i], index == preferences.scheme() ? UiIcon.Kind.CHECK : null,
+                    () -> { preferences.scheme(index); terminal(); });
+            }
+            picker.action("取消", false, null).show();
+        });
         row(terminal, "终端字号", () -> preferences.terminalSize() + " sp", this::chooseSize);
         toggle(terminal, "显示快捷键栏", "隐藏时仍可从「按键」打开快捷键。", preferences.shortcutBar(),
             preferences::shortcutBar);
+        toggle(terminal, "保持亮屏", "仅在显示终端时生效", preferences.enabled("awake"), v -> preferences.enable("awake", v));
+        toggle(terminal, "粘贴前确认", "多行内容始终确认", preferences.enabled("confirm_paste"), v -> preferences.enable("confirm_paste", v));
     }
 
     private void files() {
         start("文件管理", true);
         LinearLayout files = section("文件管理");
         row(files, "文件排序", () -> preferences.fileOrder().label, this::chooseOrder);
-        note(files, "文件夹始终排在文件前面。");
+        toggle(files, "显示隐藏文件", "显示名称以点开头的文件和文件夹", !preferences.enabled("hide_dot"),
+            enabled -> preferences.enable("hide_dot", !enabled));
+        toggle(files, "返回上级目录", "关闭后返回键直接退出文件管理", !preferences.enabled("back_exit"),
+            enabled -> preferences.enable("back_exit", !enabled));
     }
 
     private void connections() {
@@ -118,6 +149,40 @@ final class SettingsPage {
         row(connections, "SSH 心跳间隔", () -> preferences.defaultHeartbeat() + " 秒", this::chooseHeartbeat);
         toggle(connections, "加密保存登录凭据", "可在添加服务器时单独修改。", preferences.rememberDefault(),
             preferences::rememberDefault);
+    }
+
+    private void security() {
+        start("安全与数据", true);
+        LinearLayout guard = section("隐私");
+        toggle(guard, "屏幕保护", "限制截屏与最近任务预览", preferences.enabled("secure"), enabled -> {
+            preferences.enable("secure", enabled);
+            activity.privacy();
+        });
+        row(guard, "已信任的主机", null, refresh -> trusted());
+        LinearLayout backup = section("迁移");
+        row(backup, "导出连接配置", null, refresh ->
+            new QizhouDialog(activity, "导出明文配置？")
+                .message("包含名称、分组、收藏、地址、用户名和连接参数。请妥善保管文件。密码、私钥与信任记录不会导出。")
+                .action("取消", false, null).action("导出", true, () -> ConfigTransfer.pick(activity, true)).show());
+        row(backup, "导入连接配置", null, refresh -> ConfigTransfer.pick(activity, false));
+        note(backup, "仅导入栖舟 JSON 文件，最多 500 条、1 MB。");
+    }
+
+    private void trusted() {
+        var pins = activity.getSharedPreferences("host_keys", 0);
+        QizhouDialog dialog = new QizhouDialog(activity, "已信任的主机");
+        var hosts = new java.util.TreeSet<>(pins.getAll().keySet());
+        if (hosts.isEmpty()) dialog.message("暂无已信任的主机");
+        for (String host : hosts) {
+            String fingerprint = pins.getString(host, "");
+            dialog.option(host, UiIcon.Kind.SERVER, () ->
+                new QizhouDialog(activity, host).message(fingerprint + "\n\n移除后需重新核对指纹。请先通过可信渠道确认主机密钥变更。")
+                    .action("保留", false, null).destructive("移除信任", () -> {
+                        if (fingerprint.equals(pins.getString(host, ""))) pins.edit().remove(host).apply();
+                        trusted();
+                    }).show());
+        }
+        dialog.action("关闭", false, null).show();
     }
 
     private void system() {
@@ -250,14 +315,41 @@ final class SettingsPage {
 
     private void chooseSize(Runnable refresh) {
         QizhouDialog dialog = new QizhouDialog(activity, "终端字号");
-        for (int size : AppPreferences.TERMINAL_SIZES) {
-            dialog.option(size + " sp", size == preferences.terminalSize() ? UiIcon.Kind.CHECK : null, () -> {
-                preferences.terminalSize(size);
-                preview.setTextSize(size);
-                refresh.run();
-            });
-        }
-        dialog.action("取消", false, null).show();
+        LinearLayout box = activity.column();
+        TextView sample = activity.text("", 13, MainActivity.TEXT, false);
+        sample.setTypeface(Typeface.MONOSPACE);
+        sample.setMinHeight(activity.dp(64));
+        sample.setGravity(Gravity.CENTER);
+        android.widget.SeekBar slider = new android.widget.SeekBar(activity);
+        slider.setContentDescription("终端字号");
+        slider.setMin(10);
+        slider.setMax(28);
+        slider.setThumbTintList(android.content.res.ColorStateList.valueOf(MainActivity.ACCENT));
+        slider.setProgressTintList(android.content.res.ColorStateList.valueOf(MainActivity.ACCENT));
+        slider.setMinimumHeight(activity.dp(48));
+        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar bar, int value, boolean user) {
+                sample.setText("$ ls    " + value + " sp");
+                sample.setTextSize(value);
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+        });
+        slider.setProgress(preferences.terminalSize());
+        sample.setText("$ ls    " + slider.getProgress() + " sp");
+        sample.setTextSize(slider.getProgress());
+        activity.add(box, sample, 0);
+        activity.add(box, slider, 4);
+        LinearLayout step = new LinearLayout(activity);
+        activity.addTool(step, "减小", () -> slider.incrementProgressBy(-1));
+        activity.addTool(step, "默认", () -> slider.setProgress(13));
+        activity.addTool(step, "增大", () -> slider.incrementProgressBy(1));
+        activity.add(box, step, 6);
+        dialog.content(box).action("取消", false, null).action("应用", true, () -> {
+            preferences.terminalSize(slider.getProgress());
+            preview.setTextSize(slider.getProgress());
+            refresh.run();
+        }).show();
     }
 
     private void chooseHeartbeat(Runnable refresh) {

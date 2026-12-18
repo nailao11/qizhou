@@ -25,11 +25,21 @@ final class ReleaseUpdates {
     private java.lang.ref.WeakReference<android.widget.TextView> label =
         new java.lang.ref.WeakReference<>(null);
     private Runnable pending;
+    private boolean direct;
+
+    private boolean abandoned;
+
+    void detach() {
+        label.clear();
+        if (requested) abandoned = true;
+        if (direct) pending = null;
+        direct = false;
+    }
 
     void bind(android.widget.TextView view) {
         label = new java.lang.ref.WeakReference<>(view);
         view.setVisibility(android.view.View.GONE);
-        if (busy && requested) report("正在检查更新…");
+        if (busy && requested && !abandoned) report("正在检查更新…");
     }
 
     private void report(String message) {
@@ -43,7 +53,11 @@ final class ReleaseUpdates {
     }
 
     void showPending() {
-        if (pending == null || !activity.canShowUpdate()) return;
+        if (pending == null || !(direct ? activity.canShowManualUpdate() : activity.canShowUpdate())) return;
+        if (!direct && !activity.getSharedPreferences("updates", 0).getBoolean("auto", true)) {
+            pending = null;
+            return;
+        }
         Runnable display = pending;
         pending = null;
         display.run();
@@ -57,7 +71,10 @@ final class ReleaseUpdates {
         long now = System.currentTimeMillis();
         long elapsed = now - prefs.getLong("checked", 0);
         if (!manual && elapsed >= 0 && elapsed < 86400000L) return;
-        if (manual) report("正在检查更新…");
+        if (manual) {
+            abandoned = false;
+            report("正在检查更新…");
+        }
         requested |= manual;
         if (busy) return;
         busy = true;
@@ -71,16 +88,26 @@ final class ReleaseUpdates {
                 boolean newer = release != null && isNewer(tag, installed);
                 if (newer && !hasApk(release.getJSONArray("assets")))
                     throw new IOException("Missing APK");
+                long length = newer ? apkLength(release.optJSONArray("assets"), tag) : 0;
                 String notes = newer ? release.optString("body", "").trim() : "";
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
+                    if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
                     prefs.edit().putLong("checked", now).apply();
-                    if (newer && (feedback || prefs.getBoolean("auto", true))) {
+                    if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
+                        direct = feedback && activity.canShowManualUpdate();
                         if (feedback) report("发现新版本 " + tag + "，可前往发布页下载。");
-                        pending = () -> new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
-                            .message(notes.isEmpty() ? "前往发布页查看新版并下载安装包。" : notes)
-                            .action("稍后", false, null)
-                            .action("查看新版", true, () -> open(tag)).show();
+                        pending = () -> {
+                            QizhouDialog dialog = new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
+                            .message((length > 0 ? String.format(java.util.Locale.ROOT, "%.1f MB\n\n", length / 1048576.0) : "")
+                                + (notes.isEmpty() ? "新版本已发布" : notes))
+                            .option("忽略此版本", UiIcon.Kind.CLOSE, () -> prefs.edit().putString("ignored", tag).apply())
+                            .action("稍后", false, null);
+                            if (length > 0) dialog.option("GitHub 发布页", UiIcon.Kind.LINK, () -> open(tag))
+                                .action("下载更新", true, () -> new UpdateDownload(activity, tag, length, () -> open(tag)).start());
+                            else dialog.action("查看新版", true, () -> open(tag));
+                            dialog.show();
+                        };
                         showPending();
                     } else {
                         if (feedback) report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
@@ -89,6 +116,7 @@ final class ReleaseUpdates {
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
+                    if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
                     String reason = error instanceof java.net.UnknownHostException ? "无法解析 GitHub 地址"
                         : error instanceof java.net.ConnectException ? "无法连接 GitHub"
                         : error instanceof javax.net.ssl.SSLException ? "安全连接失败"
@@ -98,7 +126,7 @@ final class ReleaseUpdates {
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
                     if (feedback) report(reason + "，点击「检查更新」重试。");
-                    if (feedback && activity.canShowUpdate()) {
+                    if (feedback && activity.canShowManualUpdate()) {
                         new QizhouDialog(activity, reason)
                             .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
                             .action("关闭", false, null)
@@ -127,6 +155,19 @@ final class ReleaseUpdates {
             if (difference != 0) return difference > 0;
         }
         return false;
+    }
+
+    private static long apkLength(JSONArray assets, String tag) throws Exception {
+        String apk = "qizhou-" + tag + ".apk";
+        long size = 0;
+        boolean checksum = false;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject item = assets.getJSONObject(i);
+            if (!"uploaded".equals(item.optString("state"))) continue;
+            if (apk.equals(item.optString("name"))) size = item.optLong("size");
+            if ((apk + ".sha256").equals(item.optString("name"))) checksum = true;
+        }
+        return checksum && size > 0 && size <= 134217728 ? size : 0;
     }
 
     private static boolean hasApk(JSONArray assets) throws Exception {

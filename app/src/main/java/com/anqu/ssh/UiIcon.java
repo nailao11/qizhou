@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -127,6 +127,14 @@ final class UiIcon extends Drawable {
                 line(canvas, 7, 11, 12, 16, 17, 11);
                 line(canvas, 12, 4, 12, 16);
                 line(canvas, 5, 16, 5, 20, 19, 20, 19, 16);
+            }
+            case BOTTOM -> {
+                line(canvas, 6, 9, 12, 15, 18, 9);
+                line(canvas, 5, 20, 19, 20);
+            }
+            case SEARCH -> {
+                canvas.drawCircle(10, 10, 6, paint);
+                line(canvas, 15, 15, 20, 20);
             }
             case UP -> {
                 line(canvas, 6, 11, 12, 5, 18, 11);

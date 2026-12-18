@@ -62,9 +62,15 @@ final class ServerProfiles {
 
     private static final String ALIAS = "qizhou-profile-login-v1";
     private final SharedPreferences prefs;
+    private final SharedPreferences groups;
+    private final SharedPreferences favorites;
+    private boolean damaged;
+    boolean damaged() { return damaged; }
     private final ArrayList<Profile> profiles = new ArrayList<>();
 
     ServerProfiles(Context context) {
+        groups = context.getSharedPreferences("groups", Context.MODE_PRIVATE);
+        favorites = context.getSharedPreferences("favorites", Context.MODE_PRIVATE);
         prefs = context.getSharedPreferences("servers", Context.MODE_PRIVATE);
         if (!prefs.contains("profiles")) migrate(context);
         load();
@@ -85,6 +91,7 @@ final class ServerProfiles {
             sealed.isEmpty() ? "" : profile.keyName(), sealed);
         ArrayList<Profile> next = new ArrayList<>(profiles);
         Profile existing = find(profile.id());
+        if (existing == null && next.size() >= MAX_COUNT) throw new IOException();
         if (existing == null) next.add(entry);
         else next.set(next.indexOf(existing), entry);
         commit(next);
@@ -161,22 +168,107 @@ final class ServerProfiles {
             JSONArray list = new JSONArray(prefs.getString("profiles", "[]"));
             for (int i = 0; i < list.length(); i++) {
                 JSONObject p = list.optJSONObject(i);
-                if (p == null) continue;
+                if (p == null) { damaged = true; continue; }
                 try {
                     profiles.add(new Profile(p.getString("id"), p.optString("name"), p.getString("host"),
                         p.getInt("port"), p.getString("user"), Protocol.valueOf(p.getString("protocol")),
                         p.optBoolean("restore"), p.optInt("heartbeat", 5), p.optBoolean("remember", true),
                         p.optString("key"), p.optString("sealed")));
                 } catch (org.json.JSONException | IllegalArgumentException malformed) {
+                    damaged = true;
                     android.util.Log.w("QizhouProfiles", "Skipped malformed saved profile");
                 }
             }
         } catch (org.json.JSONException malformed) {
+                    damaged = true;
             android.util.Log.w("QizhouProfiles", "Could not read saved profiles");
         }
     }
 
+    static boolean labelValid(String value) {
+        return value.length() <= 256 && value.chars().noneMatch(Character::isISOControl);
+    }
+
+    static final int MAX_BYTES = 1048576;
+    static final int MAX_COUNT = 500;
+    String exportJson() throws Exception {
+        if ((damaged && profiles.isEmpty()) || profiles.size() > MAX_COUNT) throw new IOException();
+        JSONArray list = new JSONArray();
+        for (Profile p : profiles) {
+            list.put(new JSONObject().put("name", p.name()).put("host", p.host())
+                .put("user", p.user()).put("port", p.port()).put("protocol", p.protocol().name())
+                .put("group", groups.getString(p.id(), "")).put("favorite", favorites.getBoolean(p.id(), false))
+                .put("restore", p.restore()).put("heartbeat", p.heartbeat()));
+        }
+        String data = new JSONObject().put("format", "qizhou-1").put("servers", list).toString();
+        if (data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES || readBackup(data).invalid() > 0)
+            throw new IOException();
+        return data;
+    }
+
+    record BackupEntry(Profile profile, String group, boolean favorite) {}
+
+    enum Conflict { SKIP, COPY, UPDATE }
+    record Backup(List<BackupEntry> items, int duplicates, int invalid) {}
+
+    Backup readBackup(String json) throws Exception {
+        JSONObject root = new JSONObject(json);
+        if (!"qizhou-1".equals(root.getString("format"))) throw new IOException();
+        JSONArray entries = root.getJSONArray("servers");
+        if (entries.length() > MAX_COUNT) throw new IOException();
+        List<BackupEntry> imported = new ArrayList<>();
+        int duplicates = 0;
+        int invalid = 0;
+        for (int i = 0; i < entries.length(); i++) {
+            try {
+                JSONObject p = entries.getJSONObject(i);
+                String host = p.getString("host");
+                int port = p.getInt("port");
+                String user = p.getString("user");
+                String name = p.getString("name");
+                int heartbeat = p.getInt("heartbeat");
+                if (host.length() > 255 || !host.matches("[A-Za-z0-9._:%-]+") || port < 1 || port > 65535
+                    || user.trim().isEmpty() || user.length() > 128 || !labelValid(name)
+                    || (name + user).chars().anyMatch(Character::isISOControl)
+                    || Arrays.stream(AppPreferences.HEARTBEATS).noneMatch(v -> v == heartbeat)) throw new IOException();
+                Profile candidate = new Profile(UUID.randomUUID().toString(), name, host, port, user,
+                    Protocol.valueOf(p.getString("protocol")), p.getBoolean("restore"), heartbeat, false, "", "");
+                String group = p.optString("group", "").trim();
+                if (!labelValid(group)) throw new IOException();
+                if (profiles.stream().anyMatch(candidate::sameLogin)
+                    || imported.stream().anyMatch(entry -> candidate.sameLogin(entry.profile()))) duplicates++;
+                imported.add(new BackupEntry(candidate, group, p.optBoolean("favorite", false)));
+            } catch (org.json.JSONException | IllegalArgumentException | IOException badEntry) {
+                invalid++;
+            }
+        }
+        return new Backup(imported, duplicates, invalid);
+    }
+
+    void merge(List<BackupEntry> imported, Conflict policy) throws Exception {
+        List<Profile> next = all();
+        SharedPreferences.Editor labels = groups.edit();
+        SharedPreferences.Editor pins = favorites.edit();
+        for (BackupEntry entry : imported) {
+            Profile p = entry.profile();
+            Profile old = next.stream().filter(p::sameLogin).findFirst().orElse(null);
+            if (old != null && policy == Conflict.SKIP) continue;
+            if (old != null && policy == Conflict.UPDATE) {
+                p = new Profile(old.id(), p.name(), old.host(), old.port(), old.user(), old.protocol(),
+                    p.restore(), p.heartbeat(), old.remember(), old.keyName(), old.sealed());
+                next.set(next.indexOf(old), p);
+            } else next.add(p);
+            labels.putString(p.id(), entry.group());
+            pins.putBoolean(p.id(), entry.favorite());
+        }
+        if (next.size() > MAX_COUNT) throw new IOException();
+        commit(next);
+        labels.apply();
+        pins.apply();
+    }
+
     private void commit(List<Profile> next) throws Exception {
+        if (damaged) throw new IOException("配置损坏，已阻止覆盖");
         JSONArray list = new JSONArray();
         for (Profile p : next) {
             list.put(new JSONObject().put("id", p.id()).put("name", p.name()).put("host", p.host())

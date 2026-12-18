@@ -75,6 +75,14 @@ final class FilePage implements AutoCloseable {
     private boolean changing;
     private boolean selecting;
     private String path;
+    private String query = "";
+    private List<RemoteFiles.Entry> contents = Collections.emptyList();
+    private final String serverId;
+    String serverId() { return serverId; }
+    String directory() { return path; }
+    private long started;
+    private long total;
+    private final AppPreferences preferences;
     private RemoteFiles.Entry downloading;
     private List<RemoteFiles.Entry> downloadQueue = Collections.emptyList();
     private QizhouDialog trustDialog;
@@ -83,7 +91,9 @@ final class FilePage implements AutoCloseable {
     private long nextProgress;
 
     FilePage(MainActivity activity, LinearLayout root, ServerProfiles.Profile profile,
-             ServerProfiles.Credentials credentials, AppPreferences.FileOrder fileOrder) {
+             ServerProfiles.Credentials credentials, AppPreferences.FileOrder fileOrder, String startPath) {
+        serverId = profile.id();
+        preferences = new AppPreferences(activity);
         this.activity = activity;
         this.credentials = credentials;
         this.fileOrder = fileOrder;
@@ -121,7 +131,13 @@ final class FilePage implements AutoCloseable {
         activity.addTool(toolbar, UiIcon.Kind.PLUS, "新建", () -> changeName(null));
         activity.addTool(toolbar, UiIcon.Kind.UPLOAD, "上传", this::pickUpload);
         selectionButton = activity.addTool(toolbar, UiIcon.Kind.SELECT, "多选", () -> setSelecting(!selecting));
-        activity.add(title, toolbar, 10);
+        activity.addTool(toolbar, UiIcon.Kind.SEARCH, "搜索", this::search);
+        android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(activity);
+        tools.setFillViewport(true);
+        toolbar.setMinimumWidth(activity.dp(324));
+        for (int i = 0; i < toolbar.getChildCount(); i++) toolbar.getChildAt(i).getLayoutParams().width = activity.dp(50);
+        tools.addView(toolbar, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
+        activity.add(title, tools, 10);
 
         progress = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
         progress.setIndeterminate(true);
@@ -160,7 +176,7 @@ final class FilePage implements AutoCloseable {
         activity.add(selectionBar, buttons, 4);
         root.addView(selectionBar);
         selectionBar.setVisibility(View.GONE);
-        reload(null);
+        reload(startPath);
     }
 
     void onFilePicked(int request, Intent data) {
@@ -195,6 +211,14 @@ final class FilePage implements AutoCloseable {
     private void upload(RemoteFiles files, Uri uri) throws Exception {
         String fileName = activity.fileName(uri);
         if (!RemoteFiles.validName(fileName)) throw new IOException("所选文件的名称无法上传。");
+        long length = -1;
+        try (android.database.Cursor cursor = activity.getContentResolver().query(uri,
+            new String[]{android.provider.OpenableColumns.SIZE}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) length = cursor.getLong(0);
+        } catch (RuntimeException unavailable) {
+            length = -1;
+        }
+        beginTransfer(length);
         try (InputStream source = activity.getContentResolver().openInputStream(uri)) {
             if (source == null) throw new IOException("无法读取所选文件。");
             files.upload(fileName, new FilterInputStream(source) {
@@ -215,6 +239,7 @@ final class FilePage implements AutoCloseable {
     }
 
     private void download(RemoteFiles files, RemoteFiles.Entry item, Uri uri) throws Exception {
+        beginTransfer(item.bytes());
         try (OutputStream target = activity.getContentResolver().openOutputStream(uri, "wt")) {
             if (target == null) throw new IOException("无法写入所选位置。");
             files.download(item.name(), new FilterOutputStream(target) {
@@ -283,8 +308,9 @@ final class FilePage implements AutoCloseable {
         path = directory.path();
         pathLabel.setText(path);
         folderBar.setContentDescription("当前目录 " + path + "，点按跳转");
-        entries = directory.entries();
-        empty.setText("此文件夹为空");
+        contents = directory.entries();
+        if (different) query = "";
+        filter();
         if (different) {
             selecting = false;
             selected.clear();
@@ -296,6 +322,36 @@ final class FilePage implements AutoCloseable {
         }
         adapter.notifyDataSetChanged();
         if (different) rows.setSelection(0);
+    }
+
+    private void filter() {
+        entries = new ArrayList<>();
+        boolean hide = preferences.enabled("hide_dot");
+        String needle = query.toLowerCase(Locale.ROOT);
+        for (RemoteFiles.Entry item : contents) {
+            if (hide && item.name().startsWith(".")) continue;
+            if (item.name().toLowerCase(Locale.ROOT).contains(needle)) entries.add(item);
+        }
+        pathLabel.setText(query.isEmpty() ? path : query + "  ·  " + entries.size() + " 项");
+        empty.setText(!query.isEmpty() ? "未找到匹配项目" : contents.isEmpty() ? "此文件夹为空" : "隐藏文件已过滤");
+    }
+
+    private void applyQuery(String value) {
+        if (closed || busy) return;
+        query = value;
+        filter();
+        adapter.notifyDataSetChanged();
+        rows.setSelection(0);
+        updateControls();
+    }
+
+    private void search() {
+        if (busy || selecting) return;
+        LinearLayout box = activity.column();
+        EditText field = activity.field(box, "文件名", "输入名称的一部分", InputType.TYPE_CLASS_TEXT, query);
+        new QizhouDialog(activity, "搜索当前目录").content(box)
+            .action("清除", false, () -> applyQuery(""))
+            .action("搜索", true, () -> applyQuery(field.getText().toString().trim())).show();
     }
 
     private static UiIcon.Kind fileType(String name) {
@@ -354,7 +410,7 @@ final class FilePage implements AutoCloseable {
             boolean checked = selected.containsKey(item.name());
             UiIcon.Kind kind = checked ? UiIcon.Kind.CHECK : item.directory() ? UiIcon.Kind.FOLDER
                 : item.link() ? UiIcon.Kind.LINK : fileType(item.name());
-            fileIcon.setImageDrawable(new UiIcon(kind, checked ? 0xff0b1927 : MainActivity.ACCENT));
+            fileIcon.setImageDrawable(new UiIcon(kind, checked ? MainActivity.BG : MainActivity.ACCENT));
             fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.PANEL, MainActivity.BORDER, 11));
             setBackground(activity.surface(checked ? MainActivity.BG : MainActivity.PANEL,
                 checked ? MainActivity.ACCENT : MainActivity.BORDER, 12));
@@ -401,6 +457,7 @@ final class FilePage implements AutoCloseable {
     }
 
     private void updateSelection() {
+        toolbar.getChildAt(5).setEnabled(!selecting && !busy && path != null);
         selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
         selectionButton.setText(selecting ? "完成" : "多选");
         int count = selected.size();
@@ -608,18 +665,37 @@ final class FilePage implements AutoCloseable {
     private void updateControls() {
         for (int i = 0; i < toolbar.getChildCount(); i++) {
             boolean usable = !busy && (i == 1 || path != null) && (i != 0 || !"/".equals(path));
+            if (i == 5) usable &= !selecting;
             if (i == 4) usable &= selecting || !entries.isEmpty();
             toolbar.getChildAt(i).setEnabled(usable);
         }
+        if (!busy) progress.setIndeterminate(true);
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         updateSelection();
+    }
+
+    private void beginTransfer(long length) {
+        total = length;
+        started = System.nanoTime();
+        nextProgress = 0;
     }
 
     private void reportProgress(String prefix, long bytes) {
         long now = System.nanoTime();
         if (now < nextProgress) return;
         nextProgress = now + TimeUnit.MILLISECONDS.toNanos(250);
-        showProgress(prefix + " · " + size(bytes));
+        long speed = (long) (bytes * 1e9 / Math.max(1, now - started));
+        int percent = total <= 0 ? -1 : (int) Math.min(100, bytes * 100.0 / total);
+        String remaining = percent >= 0 && speed > 0 && now - started > 1_000_000_000L && total > bytes
+            ? " · 剩余约 " + ((total - bytes - 1) / speed + 1) + " 秒" : "";
+        String message = prefix + "\n" + size(bytes) + (percent < 0 ? "" : " · " + percent + "%")
+            + (now - started >= 250_000_000L ? " · " + size(speed) + "/s" : "") + remaining;
+        activity.runOnUiThread(() -> {
+            if (closed || !busy) return;
+            progress.setIndeterminate(percent < 0);
+            if (percent >= 0) progress.setProgress(percent);
+            setStatus(message);
+        });
     }
 
     private void showProgress(String message) {
@@ -638,6 +714,17 @@ final class FilePage implements AutoCloseable {
             selected.clear();
             updateSelection();
             return true;
+        }
+        if (!busy && !query.isEmpty()) {
+            applyQuery("");
+            return true;
+        }
+        if (!busy && !preferences.enabled("back_exit") && path != null && !"/".equals(path)) {
+            String parent = RemoteFiles.parent(path);
+            if (parent != null) {
+                reload(parent);
+                return true;
+            }
         }
         return false;
     }
