@@ -74,7 +74,8 @@ public final class MainActivity extends Activity {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             service = ((SshService.LocalBinder) binder).service();
             service.setActivityVisible(visible);
-            if (service.active() && filePage == null && !editing && !details && !showingSettings) showTerminal();
+            if (resumeTerminal && service.active() && filePage == null && !editing && !details && !showingSettings) showTerminal();
+            resumeTerminal = true;
             service.observe(observer);
         }
 
@@ -89,12 +90,13 @@ public final class MainActivity extends Activity {
     private boolean resumed;
     private final ReleaseUpdates updates = new ReleaseUpdates(this);
 
+    void leaveAbout() { updates.detach(); }
     void bindUpdateStatus(TextView view) { updates.bind(view); }
 
     void checkUpdates(boolean manual) { updates.check(manual); }
 
     boolean canShowManualUpdate() {
-        return resumed && showingSettings && !isFinishing() && !isDestroyed() && root.hasWindowFocus();
+        return resumed && showingSettings && settingsPage != null && settingsPage.isAbout() && !isFinishing() && !isDestroyed() && root.hasWindowFocus();
     }
 
     boolean canShowUpdate() {
@@ -120,6 +122,9 @@ public final class MainActivity extends Activity {
     private EditText group;
     private String filter = "";
     private boolean details;
+    private String detailId, restoredDirectory;
+    private boolean editorFiles;
+    private boolean resumeTerminal = true;
 
     private String groupOf(Profile profile) {
         return profile == null ? "" : getSharedPreferences("groups", MODE_PRIVATE).getString(profile.id(), "");
@@ -168,6 +173,7 @@ public final class MainActivity extends Activity {
         privacy();
         profiles = new ServerProfiles(this);
         showHome();
+        if (savedInstanceState != null) restorePage(savedInstanceState);
         bound = bindService(new Intent(this, SshService.class), connection, BIND_AUTO_CREATE);
     }
 
@@ -178,6 +184,65 @@ public final class MainActivity extends Activity {
             if (service.active()) showTerminal();
             else sessions();
         }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("filter", filter);
+        out.putBoolean("terminal", showingTerminal);
+        if (showingSettings && settingsPage != null) {
+            out.putString("settings", settingsPage.route());
+            out.putBoolean("fromTerminal", settingsFromTerminal);
+        } else if (editing) {
+            out.putString("editor", editingProfile == null ? "" : editingProfile.id());
+            out.putBoolean("files", editorFiles);
+            out.putStringArray("draft", new String[]{displayName.getText().toString(), group.getText().toString(),
+                host.getText().toString(), port.getText().toString(), user.getText().toString()});
+            out.putInt("protocol", protocol.getSelectedItemPosition());
+            out.putInt("heartbeat", heartbeat.getSelectedItemPosition());
+            out.putBoolean("tmux", tmux.isChecked());
+            out.putBoolean("remember", remember.isChecked());
+            out.putBoolean("removed", removedKey);
+        } else if (filePage != null) {
+            out.putString("fileServer", filePage.serverId());
+            out.putString("directory", filePage.directory());
+        } else if (details) out.putString("detail", detailId);
+    }
+
+    private void restorePage(Bundle state) {
+        resumeTerminal = state.getBoolean("terminal");
+        filter = state.getString("filter", "");
+        if (state.containsKey("settings")) {
+            showSettings();
+            settingsFromTerminal = state.getBoolean("fromTerminal");
+            settingsPage.restore(state.getString("settings", ""));
+        } else if (state.containsKey("editor")) {
+            Profile saved = profiles.find(state.getString("editor"));
+            showEditor(saved, state.getBoolean("files"));
+            String[] draft = state.getStringArray("draft");
+            if (draft == null || draft.length != 5) return;
+            protocol.setSelection(state.getInt("protocol"));
+            heartbeat.setSelection(state.getInt("heartbeat"));
+            remember.setChecked(state.getBoolean("remember"));
+            tmux.setChecked(state.getBoolean("tmux"));
+            removedKey = state.getBoolean("removed");
+            EditText[] fields = {displayName, group, host, port, user};
+            for (int i = 0; i < fields.length; i++) fields[i].setText(draft[i]);
+            updateKeyLabel();
+        } else if (state.containsKey("fileServer")) {
+            showHome();
+            Profile p = profiles.find(state.getString("fileServer"));
+            if (p != null) new QizhouDialog(this, "恢复文件目录？")
+                .message(p.title() + "\n" + state.getString("directory", "/"))
+                .action("取消", false, null).action("重新连接", true, () -> {
+                    if (p.protocol() != Protocol.FTP && p.hasSavedLogin()) restoredDirectory = state.getString("directory");
+                    connectProfile(p, true);
+                    restoredDirectory = null;
+                }).show();
+        } else if (state.containsKey("detail")) {
+            Profile p = profiles.find(state.getString("detail"));
+            if (p != null) serverDetails(p, getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(p.id(), false));
+        } else if (!filter.isEmpty()) showHome();
     }
 
     @Override protected void onStart() {
@@ -228,7 +293,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused && canShowUpdate()) updates.showPending();
+        if (focused && (canShowUpdate() || canShowManualUpdate())) updates.showPending();
     }
 
     private void showHome() {
@@ -376,6 +441,7 @@ public final class MainActivity extends Activity {
 
     private void serverDetails(Profile p, boolean pinned) {
         details = true;
+        detailId = p.id();
         LinearLayout page = scrollPage();
         pageHeader(page, "服务器详情", this::showHome);
         LinearLayout summary = column();
@@ -452,6 +518,8 @@ public final class MainActivity extends Activity {
         closeFiles();
         clearKey();
         removedKey = false;
+        editorFiles = openFilesAfterSaving;
+        details = false;
         editingProfile = profile;
         editing = true;
         showingTerminal = false;
@@ -651,12 +719,17 @@ public final class MainActivity extends Activity {
         } catch (IllegalArgumentException error) {
             hostname = "";
         }
-        if (group.length() > 256) {
-            group.setError("分组名称不能超过 256 个字符");
+        if (!ServerProfiles.labelValid(displayName.getText().toString())) {
+            displayName.setError("名称最多 256 个字符，不能包含控制字符");
+            displayName.requestFocus();
+            return;
+        }
+        if (!ServerProfiles.labelValid(group.getText().toString())) {
+            group.setError("分组最多 256 个字符，不能包含控制字符");
             group.requestFocus();
             return;
         }
-        if (hostname.isEmpty() || !hostname.matches("[A-Za-z0-9._:%-]+")
+        if (hostname.length() > 255 || hostname.isEmpty() || !hostname.matches("[A-Za-z0-9._:%-]+")
             || (hostname.contains(":") && hostname.chars().filter(c -> c == ':').count() < 2)) {
             host.setError("请输入 IP 地址或域名");
             host.requestFocus();
@@ -674,8 +747,8 @@ public final class MainActivity extends Activity {
             return;
         }
         String login = user.getText().toString().trim();
-        if (login.isEmpty() || login.codePoints().anyMatch(Character::isISOControl)) {
-            user.setError("请输入有效用户名");
+        if (login.isEmpty() || login.length() > 128 || login.codePoints().anyMatch(Character::isISOControl)) {
+            user.setError("用户名不能为空，最多 128 个字符");
             user.requestFocus();
             return;
         }
@@ -801,6 +874,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openFiles(Profile profile, Credentials credentials) {
+        details = false;
         returnToTerminal = showingTerminal;
         showingTerminal = false;
         editing = false;
@@ -809,7 +883,8 @@ public final class MainActivity extends Activity {
         terminalView = null;
         root.removeAllViews();
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
-        filePage = new FilePage(this, root, profile, credentials, preferences.fileOrder());
+        filePage = new FilePage(this, root, profile, credentials, preferences.fileOrder(), restoredDirectory);
+        restoredDirectory = null;
     }
 
     void leaveFiles() {
@@ -839,6 +914,7 @@ public final class MainActivity extends Activity {
     }
 
     void imported() {
+        leaveAbout();
         settingsPage = null;
         showHome();
         toast("已导入服务器配置");
@@ -858,13 +934,14 @@ public final class MainActivity extends Activity {
         terminalView = null;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
         settingsPage = new SettingsPage(this, preferences, scrollPage(), this::leaveSettings, this::showBackgroundSettings);
+        if (settingsFromTerminal) settingsPage.terminal();
         root.requestFocus();
     }
 
     private SettingsPage settingsPage;
 
     private void leaveSettings() {
-        if (settingsPage != null && settingsPage.back()) return;
+        if (!settingsFromTerminal && settingsPage != null && settingsPage.back()) return;
         settingsPage = null;
         showingSettings = false;
         if (settingsFromTerminal && service != null) showTerminal();
@@ -954,7 +1031,7 @@ public final class MainActivity extends Activity {
                 menu.option("立即重连", UiIcon.Kind.REFRESH, service.selected()::retryNow);
             menu.option("隐藏标题栏", UiIcon.Kind.SCREEN, this::toggleCompact);
             menu.option("查找与复制历史输出", UiIcon.Kind.COPY, this::searchOutput);
-            menu.option("回到最新输出", UiIcon.Kind.DOWNLOAD, () -> {
+            menu.option("回到最新输出", UiIcon.Kind.BOTTOM, () -> {
                 if (terminalView != null && service != null) {
                     service.terminal().bottom();
                     terminalView.invalidate();
@@ -1048,7 +1125,9 @@ public final class MainActivity extends Activity {
             if (service.active()) new QizhouDialog(this, "断开当前会话？")
                 .message("断开将结束 SSH 连接。返回首页可保留会话。")
                 .action("取消", false, null)
-                .destructive("断开", () -> { if (service != null) service.stopConnection(); }).show();
+                .destructive("断开", () -> { if (service == null) return;
+                    service.stopConnection();
+                    if (service.hasSessions() && service.select(service.sessions().get(0))) showTerminal(); }).show();
             else {
                 getSystemService(InputMethodManager.class)
                     .hideSoftInputFromWindow(root.getWindowToken(), 0);
@@ -1156,7 +1235,9 @@ public final class MainActivity extends Activity {
         boolean active = service != null && service.hasSessions();
         homeResume.setVisibility(active ? View.VISIBLE : View.GONE);
         if (active) {
-            String label = "活动会话  ·  " + service.sessions().size() + "    ›";
+            long waiting = service.sessions().stream().filter(s -> s.verification() != null).count();
+            String label = "活动会话  ·  " + service.sessions().size()
+                + (waiting > 0 ? "    " + waiting + " 个待确认" : "") + "    ›";
             if (!label.contentEquals(homeResume.getText())) homeResume.setText(label);
         }
     }
@@ -1246,11 +1327,19 @@ public final class MainActivity extends Activity {
             return;
         }
         String paste = content.toString();
-        if (preferences.enabled("confirm_paste") || paste.contains("\n") || paste.contains("\r") || paste.contains("\t")) {
+        if (service == null || terminalView == null) return;
+        SshService.Session target = service.selected();
+        TerminalView destination = terminalView;
+        if (preferences.enabled("confirm_paste") || paste.chars().anyMatch(Character::isISOControl) || paste.contains("\n") || paste.contains("\r") || paste.contains("\t")) {
             new QizhouDialog(this, "粘贴到远程终端？")
-                .message("请确认目标主机及内容。换行或制表符可能触发执行。")
+                .message("#" + target.number + "  " + target.profileTitle() + "\n" + target.endpoint()
+                    + "\n\n" + paste.split("\\r\\n|\\r|\\n", -1).length + " 行 · " + paste.length() + " 个字符"
+                    + "\n" + paste.substring(0, Math.min(240, paste.length())).replace("\t", "⇥").replace("\r", "␍")
+                        .replaceAll("[\\p{Cc}&&[^\\n]]", "�") + (paste.length() > 240 ? "…" : "")
+                    + "\n\n换行与控制字符可能执行命令。")
                 .action("取消", false, null)
-                .action("粘贴", true, () -> { if (terminalView != null) terminalView.paste(paste); })
+                .action("粘贴", true, () -> { if (destination == terminalView && target.selectedNow() && target.active()) destination.paste(paste);
+                    else toast("会话已变化，已取消粘贴"); })
                 .show();
         } else {
             terminalView.paste(paste);
@@ -1389,10 +1478,10 @@ public final class MainActivity extends Activity {
 
     private Button key(LinearLayout parent, String label, Runnable action) {
         Button key = button(label, false);
-        key.setMinWidth(dp(42));
-        key.setMinimumWidth(dp(42));
+        key.setMinWidth(dp(48));
+        key.setMinimumWidth(dp(48));
         key.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, dp(42));
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, dp(48));
         place.rightMargin = dp(5);
         parent.addView(key, place);
         return key;

@@ -184,7 +184,14 @@ final class ServerProfiles {
         }
     }
 
+    static boolean labelValid(String value) {
+        return value.length() <= 256 && value.chars().noneMatch(Character::isISOControl);
+    }
+
+    static final int MAX_BYTES = 1048576;
+    static final int MAX_COUNT = 500;
     String exportJson() throws Exception {
+        if (damaged || profiles.size() > MAX_COUNT) throw new IOException();
         JSONArray list = new JSONArray();
         for (Profile p : profiles) {
             list.put(new JSONObject().put("name", p.name()).put("host", p.host())
@@ -192,50 +199,68 @@ final class ServerProfiles {
                 .put("group", groups.getString(p.id(), "")).put("favorite", favorites.getBoolean(p.id(), false))
                 .put("restore", p.restore()).put("heartbeat", p.heartbeat()));
         }
-        return new JSONObject().put("format", "qizhou-1").put("servers", list).toString(2);
+        String data = new JSONObject().put("format", "qizhou-1").put("servers", list).toString();
+        if (data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_BYTES || readBackup(data).invalid() > 0)
+            throw new IOException();
+        return data;
     }
 
     record BackupEntry(Profile profile, String group, boolean favorite) {}
 
-    List<BackupEntry> readBackup(String json) throws Exception {
+    enum Conflict { SKIP, COPY, UPDATE }
+    record Backup(List<BackupEntry> items, int duplicates, int invalid) {}
+
+    Backup readBackup(String json) throws Exception {
         JSONObject root = new JSONObject(json);
         if (!"qizhou-1".equals(root.getString("format"))) throw new IOException();
         JSONArray entries = root.getJSONArray("servers");
-        if (entries.length() > 500) throw new IOException();
+        if (entries.length() > MAX_COUNT) throw new IOException();
         List<BackupEntry> imported = new ArrayList<>();
+        int duplicates = 0;
+        int invalid = 0;
         for (int i = 0; i < entries.length(); i++) {
-            JSONObject p = entries.getJSONObject(i);
-            String host = p.getString("host");
-            int port = p.getInt("port");
-            String user = p.getString("user");
-            String name = p.getString("name");
-            int heartbeat = p.getInt("heartbeat");
-            if (host.length() > 255 || !host.matches("[A-Za-z0-9._:%-]+") || port < 1 || port > 65535
-                || user.trim().isEmpty() || user.length() > 128 || name.length() > 256
-                || (name + user).chars().anyMatch(Character::isISOControl)
-                || Arrays.stream(AppPreferences.HEARTBEATS).noneMatch(v -> v == heartbeat)) throw new IOException();
-            Profile candidate = new Profile(UUID.randomUUID().toString(), name, host, port, user,
-                Protocol.valueOf(p.getString("protocol")), p.getBoolean("restore"), heartbeat, false, "", "");
-            String group = p.optString("group", "").trim();
-            if (group.length() > 256 || group.chars().anyMatch(Character::isISOControl)) throw new IOException();
-            if (profiles.stream().noneMatch(candidate::sameLogin)
-                && imported.stream().noneMatch(entry -> candidate.sameLogin(entry.profile())))
+            try {
+                JSONObject p = entries.getJSONObject(i);
+                String host = p.getString("host");
+                int port = p.getInt("port");
+                String user = p.getString("user");
+                String name = p.getString("name");
+                int heartbeat = p.getInt("heartbeat");
+                if (host.length() > 255 || !host.matches("[A-Za-z0-9._:%-]+") || port < 1 || port > 65535
+                    || user.trim().isEmpty() || user.length() > 128 || !labelValid(name)
+                    || (name + user).chars().anyMatch(Character::isISOControl)
+                    || Arrays.stream(AppPreferences.HEARTBEATS).noneMatch(v -> v == heartbeat)) throw new IOException();
+                Profile candidate = new Profile(UUID.randomUUID().toString(), name, host, port, user,
+                    Protocol.valueOf(p.getString("protocol")), p.getBoolean("restore"), heartbeat, false, "", "");
+                String group = p.optString("group", "").trim();
+                if (!labelValid(group)) throw new IOException();
+                if (profiles.stream().anyMatch(candidate::sameLogin)
+                    || imported.stream().anyMatch(entry -> candidate.sameLogin(entry.profile()))) duplicates++;
                 imported.add(new BackupEntry(candidate, group, p.optBoolean("favorite", false)));
+            } catch (org.json.JSONException | IllegalArgumentException | IOException badEntry) {
+                invalid++;
+            }
         }
-        return imported;
+        return new Backup(imported, duplicates, invalid);
     }
 
-    void merge(List<BackupEntry> imported) throws Exception {
+    void merge(List<BackupEntry> imported, Conflict policy) throws Exception {
         List<Profile> next = all();
         SharedPreferences.Editor labels = groups.edit();
         SharedPreferences.Editor pins = favorites.edit();
         for (BackupEntry entry : imported) {
             Profile p = entry.profile();
-            if (next.stream().anyMatch(p::sameLogin)) continue;
-            next.add(p);
+            Profile old = next.stream().filter(p::sameLogin).findFirst().orElse(null);
+            if (old != null && policy == Conflict.SKIP) continue;
+            if (old != null && policy == Conflict.UPDATE) {
+                p = new Profile(old.id(), p.name(), old.host(), old.port(), old.user(), old.protocol(),
+                    p.restore(), p.heartbeat(), old.remember(), old.keyName(), old.sealed());
+                next.set(next.indexOf(old), p);
+            } else next.add(p);
             labels.putString(p.id(), entry.group());
             pins.putBoolean(p.id(), entry.favorite());
         }
+        if (next.size() > MAX_COUNT) throw new IOException();
         commit(next);
         labels.apply();
         pins.apply();

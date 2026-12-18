@@ -170,6 +170,9 @@ public final class SshService extends Service {
     private int sequence;
     final class Session {
         final int number = sequence++;
+        String endpoint() {
+            return run == null ? "" : run.config.user() + "@" + run.config.host() + " · " + run.config.port();
+        }
         boolean selectedNow() { return current == this; }
         private final TerminalState terminal = new TerminalState(this::send);
         private volatile SshTransport.Size size = new SshTransport.Size(80, 24, 640, 432);
@@ -253,7 +256,7 @@ public final class SshService extends Service {
         }
         private void changed() {
             if (!active()) live.remove(this);
-            if (current == this || !active()) notifyObserver();
+            if (current == this || !active() || verification != null) notifyObserver();
         }
 
         private void update(Status next) {

@@ -40,32 +40,42 @@ final class ConfigTransfer {
                         byte[] buffer = new byte[8192];
                         int n;
                         while ((n = in.read(buffer)) != -1) {
-                            if (bytes.size() + n > 1048576) throw new java.io.IOException();
+                            if (bytes.size() + n > ServerProfiles.MAX_BYTES) throw new java.io.IOException();
                             bytes.write(buffer, 0, n);
                         }
                     }
-                    var list = new ServerProfiles(activity).readBackup(bytes.toString("UTF-8"));
+                    var backup = new ServerProfiles(activity).readBackup(bytes.toString("UTF-8"));
                     activity.runOnUiThread(() -> {
                         if (activity.isDestroyed() || activity.isFinishing()) return;
-                        if (list.isEmpty()) {
-                            Toast.makeText(activity, "没有新的服务器配置", Toast.LENGTH_SHORT).show();
-                            return;
+                        var items = backup.items();
+                        int fresh = items.size() - backup.duplicates();
+                        QizhouDialog dialog = new QizhouDialog(activity, "导入连接配置")
+                            .message("新增 " + fresh + "  ·  重复 " + backup.duplicates() + "  ·  无效 " + backup.invalid()
+                                + "\n无效记录将跳过。新连接需要重新认证。已有密码、私钥和信任记录不会被替换。");
+                        java.util.function.Consumer<ServerProfiles.Conflict> apply = policy -> {
+                            try {
+                                profiles.merge(items, policy);
+                                activity.imported();
+                            } catch (Exception error) {
+                                Toast.makeText(activity, "无法保存，请检查存储空间和 500 条上限", Toast.LENGTH_LONG).show();
+                            }
+                        };
+                        if (backup.duplicates() > 0) {
+                            dialog.option("保留两份", UiIcon.Kind.COPY, () -> apply.accept(ServerProfiles.Conflict.COPY))
+                                .option("更新重复项的名称、分组、收藏和连接参数", UiIcon.Kind.EDIT, () ->
+                                    new QizhouDialog(activity, "更新已有配置？")
+                                        .message("同一连接出现多次时采用最后一条记录。")
+                                        .action("取消", false, null)
+                                        .action("更新", true, () -> apply.accept(ServerProfiles.Conflict.UPDATE)).show());
                         }
-                        new QizhouDialog(activity, "导入 " + list.size() + " 台服务器？")
-                            .message("跳过重复连接，保留已有配置。首次连接需要重新认证。")
-                            .action("取消", false, null).action("导入", true, () -> {
-                                try {
-                                    profiles.merge(list);
-                                    activity.imported();
-                                } catch (Exception error) {
-                                    Toast.makeText(activity, "无法保存配置", Toast.LENGTH_SHORT).show();
-                                }
-                            }).show();
+                        dialog.action("取消", false, null);
+                        if (fresh > 0) dialog.action("仅导入新增", true, () -> apply.accept(ServerProfiles.Conflict.SKIP));
+                        dialog.show();
                     });
                 }
             } catch (Exception failure) {
                 activity.runOnUiThread(() -> Toast.makeText(activity,
-                    export ? "导出失败" : "无法读取配置，请检查文件格式与大小", Toast.LENGTH_LONG).show());
+                    export ? "导出失败，请检查配置、存储权限及 500 条、1 MB 上限" : "无法读取配置，请检查文件格式与大小", Toast.LENGTH_LONG).show());
             }
         }, "config-transfer").start();
     }

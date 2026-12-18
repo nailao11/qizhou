@@ -29,6 +29,20 @@ final class SettingsPage {
 
     private final Runnable leave, background;
     private boolean nested;
+    private String route = "";
+    boolean isAbout() { return route.equals("关于栖舟"); }
+    String route() { return route; }
+    void restore(String name) {
+        switch (name) {
+            case "关于栖舟" -> about();
+            case "终端设置" -> terminal();
+            case "界面主题" -> appearance();
+            case "安全与数据" -> security();
+            case "文件管理" -> files();
+            case "连接设置" -> connections();
+            case "系统设置" -> system();
+        }
+    }
     private TextView preview;
 
     boolean back() {
@@ -38,6 +52,8 @@ final class SettingsPage {
     }
 
     private void start(String title, boolean child) {
+        if (isAbout()) activity.leaveAbout();
+        route = title;
         nested = child;
         page.removeAllViews();
         activity.pageHeader(page, title, leave);
@@ -92,7 +108,7 @@ final class SettingsPage {
         }
     }
 
-    private void terminal() {
+    void terminal() {
         start("终端设置", true);
         preview = activity.text("user@server:~$ pwd\n/home/user\nuser@server:~$ ▌", preferences.terminalSize(), TerminalState.INK[preferences.scheme()], false);
         preview.setTypeface(Typeface.MONOSPACE);
@@ -121,7 +137,10 @@ final class SettingsPage {
         start("文件管理", true);
         LinearLayout files = section("文件管理");
         row(files, "文件排序", () -> preferences.fileOrder().label, this::chooseOrder);
-        note(files, "文件夹始终排在文件前面。");
+        toggle(files, "显示隐藏文件", "显示名称以点开头的文件和文件夹", !preferences.enabled("hide_dot"),
+            enabled -> preferences.enable("hide_dot", !enabled));
+        toggle(files, "返回上级目录", "关闭后返回键直接退出文件管理", !preferences.enabled("back_exit"),
+            enabled -> preferences.enable("back_exit", !enabled));
     }
 
     private void connections() {
@@ -296,14 +315,39 @@ final class SettingsPage {
 
     private void chooseSize(Runnable refresh) {
         QizhouDialog dialog = new QizhouDialog(activity, "终端字号");
-        for (int size : AppPreferences.TERMINAL_SIZES) {
-            dialog.option(size + " sp", size == preferences.terminalSize() ? UiIcon.Kind.CHECK : null, () -> {
-                preferences.terminalSize(size);
-                preview.setTextSize(size);
-                refresh.run();
-            });
-        }
-        dialog.action("取消", false, null).show();
+        LinearLayout box = activity.column();
+        TextView sample = activity.text("", 13, MainActivity.TEXT, false);
+        sample.setTypeface(Typeface.MONOSPACE);
+        sample.setMinHeight(activity.dp(64));
+        sample.setGravity(Gravity.CENTER);
+        android.widget.SeekBar slider = new android.widget.SeekBar(activity);
+        slider.setContentDescription("终端字号");
+        slider.setMin(10);
+        slider.setMax(28);
+        slider.setMinimumHeight(activity.dp(48));
+        slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar bar, int value, boolean user) {
+                sample.setText("$ ls    " + value + " sp");
+                sample.setTextSize(value);
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+            public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+        });
+        slider.setProgress(preferences.terminalSize());
+        sample.setText("$ ls    " + slider.getProgress() + " sp");
+        sample.setTextSize(slider.getProgress());
+        activity.add(box, sample, 0);
+        activity.add(box, slider, 4);
+        LinearLayout step = new LinearLayout(activity);
+        activity.addTool(step, "减小", () -> slider.incrementProgressBy(-1));
+        activity.addTool(step, "默认", () -> slider.setProgress(13));
+        activity.addTool(step, "增大", () -> slider.incrementProgressBy(1));
+        activity.add(box, step, 6);
+        dialog.content(box).action("取消", false, null).action("应用", true, () -> {
+            preferences.terminalSize(slider.getProgress());
+            preview.setTextSize(slider.getProgress());
+            refresh.run();
+        }).show();
     }
 
     private void chooseHeartbeat(Runnable refresh) {

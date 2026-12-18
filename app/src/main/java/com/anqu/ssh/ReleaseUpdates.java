@@ -27,10 +27,19 @@ final class ReleaseUpdates {
     private Runnable pending;
     private boolean direct;
 
+    private boolean abandoned;
+
+    void detach() {
+        label.clear();
+        if (requested) abandoned = true;
+        if (direct) pending = null;
+        direct = false;
+    }
+
     void bind(android.widget.TextView view) {
         label = new java.lang.ref.WeakReference<>(view);
         view.setVisibility(android.view.View.GONE);
-        if (busy && requested) report("正在检查更新…");
+        if (busy && requested && !abandoned) report("正在检查更新…");
     }
 
     private void report(String message) {
@@ -62,7 +71,10 @@ final class ReleaseUpdates {
         long now = System.currentTimeMillis();
         long elapsed = now - prefs.getLong("checked", 0);
         if (!manual && elapsed >= 0 && elapsed < 86400000L) return;
-        if (manual) report("正在检查更新…");
+        if (manual) {
+            abandoned = false;
+            report("正在检查更新…");
+        }
         requested |= manual;
         if (busy) return;
         busy = true;
@@ -79,6 +91,7 @@ final class ReleaseUpdates {
                 String notes = newer ? release.optString("body", "").trim() : "";
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
+                    if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
                     prefs.edit().putLong("checked", now).apply();
                     if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
                         direct = feedback && activity.canShowManualUpdate();
@@ -96,6 +109,7 @@ final class ReleaseUpdates {
             } catch (Exception error) {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
+                    if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
                     String reason = error instanceof java.net.UnknownHostException ? "无法解析 GitHub 地址"
                         : error instanceof java.net.ConnectException ? "无法连接 GitHub"
                         : error instanceof javax.net.ssl.SSLException ? "安全连接失败"
