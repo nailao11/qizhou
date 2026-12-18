@@ -124,6 +124,9 @@ public final class MainActivity extends Activity {
     private boolean details;
     private String detailId, restoredDirectory;
     private boolean editorFiles;
+    private boolean editorFromTerminal;
+    private String editorFromDetail;
+    private String filesFromDetail;
     private int restoredProtocol = -1;
     private boolean resumeTerminal = true;
 
@@ -215,6 +218,8 @@ public final class MainActivity extends Activity {
         } else if (editing) {
             out.putString("editor", editingProfile == null ? "" : editingProfile.id());
             out.putBoolean("files", editorFiles);
+            out.putBoolean("editorTerminal", editorFromTerminal);
+            out.putString("editorDetail", editorFromDetail);
             out.putStringArray("draft", new String[]{displayName.getText().toString(), group.getText().toString(),
                 host.getText().toString(), port.getText().toString(), user.getText().toString()});
             out.putInt("protocol", protocol.getSelectedItemPosition());
@@ -238,6 +243,8 @@ public final class MainActivity extends Activity {
         } else if (state.containsKey("editor")) {
             Profile saved = profiles.find(state.getString("editor"));
             showEditor(saved, state.getBoolean("files"));
+            editorFromTerminal = state.getBoolean("editorTerminal");
+            editorFromDetail = state.getString("editorDetail");
             String[] draft = state.getStringArray("draft");
             if (draft == null || draft.length != 5) return;
             restoredProtocol = state.getInt("protocol");
@@ -576,6 +583,8 @@ public final class MainActivity extends Activity {
         clearKey();
         removedKey = false;
         restoredProtocol = -1;
+        editorFromTerminal = showingTerminal;
+        editorFromDetail = details ? detailId : null;
         editorFiles = openFilesAfterSaving;
         details = false;
         editingProfile = profile;
@@ -730,14 +739,27 @@ public final class MainActivity extends Activity {
             selectedProtocol(), remember.isChecked(), tmux.isChecked(), heartbeat.getSelectedItemPosition());
     }
 
+    private void returnToSource(boolean terminal, String id) {
+        if (editing) {
+            secret.setText("");
+            clearKey();
+            editing = false;
+        }
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+        Profile p = id == null ? null : profiles.find(id);
+        if (terminal && service != null && service.active()) showTerminal();
+        else if (p != null) serverDetails(p, getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(p.id(), false));
+        else showHome();
+    }
+
     private void leaveEditor() {
         if (secret.length() == 0 && keyBytes == null && !removedKey && formValues().equals(initialForm)) {
-            showHome();
+            returnToSource(editorFromTerminal, editorFromDetail);
             return;
         }
         new QizhouDialog(this, "放弃未保存的更改？")
             .action("继续编辑", false, null)
-            .destructive("放弃", this::showHome).show();
+            .destructive("放弃", () -> returnToSource(editorFromTerminal, editorFromDetail)).show();
     }
 
     private android.content.Context widgetContext() {
@@ -933,6 +955,7 @@ public final class MainActivity extends Activity {
     }
 
     private void openFiles(Profile profile, Credentials credentials) {
+        filesFromDetail = details ? detailId : null;
         details = false;
         returnToTerminal = showingTerminal;
         showingTerminal = false;
@@ -954,8 +977,7 @@ public final class MainActivity extends Activity {
 
     void closeFileScreen() {
         closeFiles();
-        if (returnToTerminal && service != null) showTerminal();
-        else showHome();
+        returnToSource(returnToTerminal, filesFromDetail);
     }
 
     private void closeFiles() {
