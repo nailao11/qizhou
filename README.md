@@ -16,6 +16,10 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 | --- | --- | --- |
 | ![SSH 终端](docs/screenshots/terminal.png) | ![会话管理](docs/screenshots/sessions.png) | ![安全与数据](docs/screenshots/security.png) |
 
+| SFTP 文件管理 | 终端字号 | 松青主题 |
+| --- | --- | --- |
+| ![SFTP 目录](docs/screenshots/files.png) | ![终端字号](docs/screenshots/font-size.png) | ![松青主题](docs/screenshots/theme.png) |
+
 ## 功能
 
 - **服务器**　服务器详情、配置复制、分组检索、收藏置顶、密码与私钥认证、凭据加密存储。
