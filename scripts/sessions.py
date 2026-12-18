@@ -1,3 +1,4 @@
+import stat
 import sys
 import socket
 import threading
@@ -36,13 +37,38 @@ class Endpoint(paramiko.ServerInterface):
         return True
 
 
+class Directory(paramiko.SFTPServerInterface):
+    tree = {"/": ["logs", "readme.txt"], "/logs": ["app.log", "events.txt"]}
+
+    def stat(self, path):
+        info = paramiko.SFTPAttributes()
+        name = self.canonicalize(path)
+        info.filename = name.rsplit("/", 1)[-1]
+        info.st_mode = stat.S_IFDIR | 0o755 if name in self.tree else stat.S_IFREG | 0o644
+        info.st_size = 128
+        info.st_uid = info.st_gid = 0
+        info.st_atime = info.st_mtime = 1700000000
+        return info
+
+    lstat = stat
+
+    def list_folder(self, path):
+        root = self.canonicalize(path)
+        return [self.stat(root.rstrip("/") + "/" + name) for name in self.tree[root]]
+
+
 def serve(client, index):
     server = Endpoint()
     server.ready = threading.Event()
     with paramiko.Transport(client) as transport:
         transport.add_server_key(host_key)
+        transport.set_subsystem_handler("sftp", paramiko.SFTPServer, Directory)
         transport.start_server(server=server)
         channel = transport.accept(30)
+        if index == 3:
+            while transport.is_active():
+                time.sleep(.2)
+            return
         assert channel and server.ready.wait(30)
         channel.sendall(f"Session {index}\r\ndemo@localhost $ ".encode())
         while data := channel.recv(1024):
@@ -52,7 +78,7 @@ def serve(client, index):
 
 
 def accept(listener):
-    for index in (1, 2):
+    for index in (1, 2, 3):
         client, _ = listener.accept()
         threading.Thread(target=serve, args=(client, index), daemon=True).start()
 
@@ -61,7 +87,7 @@ def adb(*args):
     return subprocess.check_output(["adb", *args])
 
 
-def tap(label, field=False, confirm=False):
+def tap(label, field=False, confirm=False, inspect=False):
     for _ in range(5):
         adb("shell", "uiautomator", "dump", "/sdcard/sessions.xml")
         tree = ET.fromstring(adb("exec-out", "cat", "/sdcard/sessions.xml"))
@@ -71,6 +97,8 @@ def tap(label, field=False, confirm=False):
             if field and node.get("class") != "android.widget.EditText":
                 continue
             if any((node.get(attr) or "").startswith(label) for attr in ("text", "content-desc")):
+                if inspect:
+                    return tree
                 a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
                 adb("shell", "input", "tap", str((a+c)//2), str((b+d)//2))
                 return
@@ -149,4 +177,19 @@ with socket.socket() as listener:
     tab(2)
     tap("会话管理")
     tap("#2 ")
+    tab(2)
+    tap("文件")
+    tap("logs")
+    tap("events.txt", inspect=True)
+    Path("screenshots/files.png").write_bytes(adb("exec-out", "screencap", "-p"))
+    tap("搜索")
+    input_text("文件名", "app")
+    tap("搜索", confirm=True)
+    result = tap("app.log", inspect=True)
+    assert all(n.get("text") != "events.txt" for n in result.iter("node"))
+    adb("shell", "input", "keyevent", "4")
+    tap("events.txt", inspect=True)
+    adb("shell", "input", "keyevent", "4")
+    tap("readme.txt", inspect=True)
+    adb("shell", "input", "keyevent", "4")
     tab(2)
