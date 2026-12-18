@@ -174,7 +174,7 @@ final class QizhouDialog extends Dialog {
         button.setOnClickListener(view -> action.run());
         button.setSingleLine(false);
         button.setMaxLines(2);
-        button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         button.setTextSize(15);
         button.setPadding(dp(10), dp(6), dp(10), dp(6));
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, -2, 1);
