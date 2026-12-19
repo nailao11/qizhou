@@ -19,16 +19,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50376416285
+          run-id: 50441643503
           name: qizhou-release-unsigned
           path: unsigned
       - name: Reattach offline APK signature and verify exact build
         run: |
-          git diff --exit-code dd5bb9e84e28dac953da3135ab90ddff958e98fa HEAD -- app gradle gradlew settings.gradle build.gradle gradle.properties
+          git diff --exit-code ec3550036a8b42d656b57be4054915fbd2d9b3fd HEAD -- app gradle gradlew settings.gradle build.gradle gradle.properties
           python3 - <<'PY'
           import base64, hashlib, json, struct, pathlib
           p = pathlib.Path
-          meta = json.loads(p('distribution/0.8.1.json').read_text())
+          meta = json.loads(p('distribution/0.8.2.json').read_text())
           apk = p('unsigned/app-release-unsigned.apk').read_bytes()
           if hashlib.sha256(apk).hexdigest() != meta['unsigned']:
               raise ValueError('Unexpected unsigned APK')
@@ -38,19 +38,22 @@ jobs:
           data = apk[:offset] + block + apk[offset:end+16] + struct.pack('<I', offset + len(block)) + apk[end+20:]
           if hashlib.sha256(data).hexdigest() != meta['signed']:
               raise ValueError('Unexpected signed APK')
-          p('qizhou-v0.8.1.apk').write_bytes(data)
+          p('qizhou-v0.8.2.apk').write_bytes(data)
           PY
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs qizhou-v0.8.1.apk > certificate.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs qizhou-v0.8.2.apk > certificate.txt
           cat certificate.txt
           grep -Fx 'Signer #1 certificate SHA-256 digest: 41ef7aa8ce54dfadf67937d6a1fe88215e726a6bedb4cf2f04e3236e868ffa64' certificate.txt
-          sha256sum qizhou-v0.8.1.apk > qizhou-v0.8.1.apk.sha256
-          awk '/^## 0.8.1$/{found=1;next} /^## /{if(found)exit} found' CHANGELOG.md > notes.md
+          sha256sum qizhou-v0.8.2.apk > qizhou-v0.8.2.apk.sha256
+          awk '/^## 0.8.2$/{found=1;next} /^## /{if(found)exit} found' CHANGELOG.md > notes.md
+          jq -n --arg tag v0.8.2 --arg apk qizhou-v0.8.2.apk --argjson size "$(stat -c %s qizhou-v0.8.2.apk)" --arg sha256 "$(cut -d ' ' -f1 qizhou-v0.8.2.apk.sha256)" --rawfile notes notes.md '{tag:$tag,apk:$apk,size:$size,sha256:$sha256,notes:$notes}' > qizhou-update.json
+          jq -e '.size > 0 and (.sha256 | test("^[0-9a-f]{64}$")) and (.notes | length > 0)' qizhou-update.json
       - uses: actions/upload-artifact@v4
         with:
           name: qizhou-signed
           path: |
-            qizhou-v0.8.1.apk*
+            qizhou-v0.8.2.apk*
             notes.md
+            qizhou-update.json
   upgrade:
     if: github.event_name == 'pull_request'
     needs: verify
@@ -68,9 +71,9 @@ jobs:
       - name: Fetch previous release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download v0.8.0 --repo "$GITHUB_REPOSITORY" --pattern qizhou-v0.8.0.apk --dir previous
+        run: gh release download v0.8.1 --repo "$GITHUB_REPOSITORY" --pattern qizhou-v0.8.1.apk --dir previous
       - run: |
-          echo "f4f8d14406e3eaebbf87e59a5abc86af825727359cfa669aaf9f66c0f2a34cec  previous/qizhou-v0.8.0.apk" | sha256sum -c -
+          echo "9d105ecc7619a45fd9586c321a38a4d98fac80e4eb70fde4b6ff1232b2880805  previous/qizhou-v0.8.1.apk" | sha256sum -c -
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -80,11 +83,11 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install previous/qizhou-v0.8.0.apk
-            adb shell dumpsys package com.anqu.ssh | grep -F 'versionName=0.8.0'
-            python3 source/scripts/sessions.py --upgrade
+            adb install previous/qizhou-v0.8.1.apk
             adb shell dumpsys package com.anqu.ssh | grep -F 'versionName=0.8.1'
-            adb shell dumpsys package com.anqu.ssh | grep -F 'versionCode=12 '
+            python3 source/scripts/sessions.py --upgrade
+            adb shell dumpsys package com.anqu.ssh | grep -F 'versionName=0.8.2'
+            adb shell dumpsys package com.anqu.ssh | grep -F 'versionCode=13 '
   publish:
     needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -100,11 +103,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum --check qizhou-v0.8.1.apk.sha256
-          if gh release view v0.8.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download v0.8.1 --repo "$GITHUB_REPOSITORY" --pattern 'qizhou-v0.8.1.apk*' --dir existing
-            cmp existing/qizhou-v0.8.1.apk qizhou-v0.8.1.apk
-            cmp existing/qizhou-v0.8.1.apk.sha256 qizhou-v0.8.1.apk.sha256
+          sha256sum --check qizhou-v0.8.2.apk.sha256
+          if gh release view v0.8.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download v0.8.2 --repo "$GITHUB_REPOSITORY" --pattern 'qizhou-v0.8.2.apk*' --pattern 'qizhou-update.json' --dir existing
+            cmp existing/qizhou-update.json qizhou-update.json
+            cmp existing/qizhou-v0.8.2.apk qizhou-v0.8.2.apk
+            cmp existing/qizhou-v0.8.2.apk.sha256 qizhou-v0.8.2.apk.sha256
             exit 0
           fi
-          gh release create v0.8.1 qizhou-v0.8.1.apk qizhou-v0.8.1.apk.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "栖舟 0.8.1" --notes-file notes.md
+          gh release create v0.8.2 qizhou-v0.8.2.apk qizhou-v0.8.2.apk.sha256 qizhou-update.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "栖舟 0.8.2" --notes-file notes.md
+      - name: Verify public update manifest
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --max-time 25 "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/qizhou-update.json" -o public.json
+          cmp qizhou-update.json public.json

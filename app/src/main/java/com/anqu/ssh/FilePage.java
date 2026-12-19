@@ -107,7 +107,7 @@ final class FilePage implements AutoCloseable {
         folderBar = activity.column();
         folderBar.setForeground(activity.feedback(14));
         folderBar.setPadding(activity.dp(13), activity.dp(9), activity.dp(13), activity.dp(10));
-        folderBar.setBackground(activity.surface(MainActivity.PANEL, MainActivity.BORDER, 14));
+        folderBar.setBackground(activity.panel());
         TextView server = activity.text(profile.title() + " · " +
             (profile.protocol() == ServerProfiles.Protocol.SSH ? "SFTP" : profile.protocol().label),
             12, MainActivity.ACCENT, true);
@@ -416,9 +416,9 @@ final class FilePage implements AutoCloseable {
             UiIcon.Kind kind = checked ? UiIcon.Kind.CHECK : item.directory() ? UiIcon.Kind.FOLDER
                 : item.link() ? UiIcon.Kind.LINK : fileType(item.name());
             fileIcon.setImageDrawable(new UiIcon(kind, checked ? MainActivity.BG : MainActivity.ACCENT));
-            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.PANEL, MainActivity.BORDER, 11));
-            setBackground(activity.surface(checked ? MainActivity.BG : MainActivity.PANEL,
-                checked ? MainActivity.ACCENT : MainActivity.BORDER, 12));
+            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.tone(MainActivity.ACCENT), 0, MainActivity.CONTROL));
+            setBackground(activity.surface(checked ? MainActivity.tone(MainActivity.ACCENT) : MainActivity.PANEL,
+                checked ? MainActivity.ACCENT : 0, MainActivity.CARD));
             name.setText(item.name());
             detail.setText(item.directory() ? "文件夹" : item.link() ? "链接" : size(item.bytes()));
             setOnClickListener(view -> {

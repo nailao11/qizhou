@@ -65,13 +65,13 @@ final class SettingsPage {
     private void home() {
         start("应用设置", false);
         LinearLayout tools = section("外观与操作");
-        entry(tools, UiIcon.Kind.SCREEN, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
+        entry(tools, UiIcon.Kind.PALETTE, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
         entry(tools, UiIcon.Kind.TERMINAL, "终端设置", preferences.terminalSize() + " sp", this::terminal);
         entry(tools, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
         LinearLayout network = section("连接与系统");
         entry(network, UiIcon.Kind.LINK, "连接设置", "默认参数", this::connections);
         entry(network, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
-        entry(network, UiIcon.Kind.SERVER, "安全与数据", "指纹与备份", this::security);
+        entry(network, UiIcon.Kind.SHIELD, "安全与数据", "指纹与备份", this::security);
         entry(section("应用"), UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
     }
 
@@ -83,6 +83,8 @@ final class SettingsPage {
         LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(activity.dp(19), activity.dp(19));
         box.setMarginEnd(activity.dp(12));
         line.addView(icon, 0, box);
+        if (nested) ((android.widget.ImageView) line.getChildAt(line.getChildCount() - 1))
+            .setImageDrawable(new UiIcon(UiIcon.Kind.EXTERNAL, MainActivity.MUTED));
     }
 
     private void appearance() {
@@ -98,12 +100,27 @@ final class SettingsPage {
                 }
             });
             LinearLayout item = (LinearLayout) body.getChildAt(body.getChildCount() - 1);
-            android.view.View dot = new android.view.View(activity);
-            dot.setBackground(activity.surface(MainActivity.HUES[i], MainActivity.HUES[i], 9));
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(activity.dp(14), activity.dp(14));
-            size.setMarginEnd(activity.dp(14));
-            item.addView(dot, 0, size);
+            LinearLayout swatch = activity.column();
+            int base = new int[]{0xff0d1015, 0xff0c1717, 0xff000000, 0xfff2f5f9, MainActivity.BG}[i];
+            swatch.setBackground(activity.surface(base, MainActivity.BORDER, 7));
+            swatch.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+            for (int width : new int[]{20, 12}) {
+                android.view.View bar = new android.view.View(activity);
+                bar.setBackground(activity.surface(MainActivity.HUES[i], 0, 2));
+                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(activity.dp(width), activity.dp(3));
+                if (width == 12) p.topMargin = activity.dp(4);
+                swatch.addView(bar, p);
+            }
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(activity.dp(32), activity.dp(22));
+            size.setMarginEnd(activity.dp(12));
+            item.addView(swatch, 0, size);
             item.removeViewAt(item.getChildCount() - 1);
+            if (selected) {
+                item.setBackgroundColor(MainActivity.tone(MainActivity.ACCENT));
+                android.widget.ImageView check = new android.widget.ImageView(activity);
+                check.setImageDrawable(new UiIcon(UiIcon.Kind.CHECK, MainActivity.ACCENT));
+                item.addView(check, new LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)));
+            }
             item.setSelected(selected);
         }
     }
@@ -201,26 +218,29 @@ final class SettingsPage {
         start("关于栖舟", true);
         android.widget.ImageView mark = new android.widget.ImageView(activity);
         mark.setImageResource(R.drawable.qizhou_sail);
-        LinearLayout.LayoutParams logo = new LinearLayout.LayoutParams(activity.dp(54), activity.dp(54));
-        logo.gravity = Gravity.CENTER_HORIZONTAL;
-        logo.topMargin = activity.dp(24);
-        page.addView(mark, logo);
-        centered("栖舟", 24, MainActivity.TEXT, 10);
-        centered("Android SSH 客户端   ·   v" + version(), 13, MainActivity.MUTED, 5);
+        LinearLayout brand = activity.column();
+        brand.setBackground(activity.panel());
+        int inset = activity.dp(16);
+        brand.setPadding(inset, inset, inset, inset);
+        LinearLayout identity = new LinearLayout(activity);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        identity.addView(mark, new LinearLayout.LayoutParams(activity.dp(46), activity.dp(46)));
+        LinearLayout caption = activity.column();
+        caption.setPadding(inset, 0, 0, 0);
+        activity.add(caption, activity.text("栖舟", 20, MainActivity.TEXT, true), 0);
+        activity.add(caption, activity.text("Android SSH 客户端 · v" + version(), 13, MainActivity.MUTED, false), 3);
+        identity.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
+        activity.add(brand, identity, 0);
         android.widget.Button check = activity.button("检查更新", true);
         check.setOnClickListener(v -> activity.checkUpdates(true));
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, -2);
-        place.gravity = Gravity.CENTER_HORIZONTAL;
-        place.topMargin = activity.dp(22);
-        check.setPadding(activity.dp(34), 0, activity.dp(34), 0);
-        page.addView(check, place);
+        activity.add(brand, check, 16);
+        activity.add(page, brand, 12);
         TextView status = centered("", 13, MainActivity.MUTED, 10);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
 
         activity.bindUpdateStatus(status);
 
         LinearLayout links = section("项目");
-        ((LinearLayout.LayoutParams) links.getLayoutParams()).topMargin = activity.dp(26);
         entry(links, UiIcon.Kind.LOG, "版本记录", "", () -> visit("/releases"));
         entry(links, UiIcon.Kind.EDIT, "反馈问题", "", () -> visit("/issues/new"));
         entry(links, UiIcon.Kind.CODE, "源代码", "GitHub", () -> visit(""));
@@ -245,18 +265,19 @@ final class SettingsPage {
     private LinearLayout section(String title) {
         TextView heading = activity.text(title, 13, MainActivity.MUTED, false);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        if (!nested || title.equals("新服务器默认设置")) activity.add(page, heading, 19);
+        heading.setPadding(activity.dp(4), 0, 0, 0);
+        activity.add(page, heading, 14);
         LinearLayout body = activity.column();
         body.setPadding(0, 0, 0, 0);
-        body.setBackground(activity.surface(MainActivity.PANEL, MainActivity.PANEL, 18));
+        body.setBackground(activity.panel());
         body.setClipToOutline(true);
-        activity.add(page, body, 9);
+        activity.add(page, body, 7);
         return body;
     }
 
     private void row(LinearLayout parent, String title, TextValue value, RowAction action) {
         LinearLayout row = new LinearLayout(activity);
-        row.setMinimumHeight(activity.dp(56));
+        row.setMinimumHeight(activity.dp(54));
         row.setPadding(activity.dp(16), activity.dp(8), activity.dp(14), activity.dp(8));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = activity.text(title, 15, MainActivity.TEXT, false);
@@ -278,6 +299,11 @@ final class SettingsPage {
             space.setMarginStart(activity.dp(7));
             row.addView(arrow, space);
         }
+        divider(parent);
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void divider(LinearLayout parent) {
         if (parent.getChildCount() > 0) {
             android.view.View divider = new android.view.View(activity);
             divider.setBackgroundColor(MainActivity.BORDER);
@@ -285,13 +311,19 @@ final class SettingsPage {
             rule.setMargins(activity.dp(nested ? 16 : 47), 0, activity.dp(16), 0);
             parent.addView(divider, rule);
         }
-        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void toggle(LinearLayout parent, String title, String subtitle, boolean checked, ToggleAction action) {
         Switch control = new Switch(activity);
-        control.setText(title);
-        control.setPadding(activity.dp(16), 0, activity.dp(16), 0);
+        divider(parent);
+        android.text.SpannableString copy = new android.text.SpannableString(title + "\n" + subtitle);
+        int start = title.length() + 1;
+        copy.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, copy.length(), 0);
+        copy.setSpan(new android.text.style.ForegroundColorSpan(MainActivity.MUTED), start, copy.length(), 0);
+        control.setText(copy);
+        control.setLineSpacing(activity.dp(3), 1f);
+        control.setSwitchPadding(activity.dp(12));
+        control.setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12));
         control.setBackground(activity.feedback(0));
         control.setTextColor(MainActivity.TEXT);
         control.setTextSize(15);
@@ -304,7 +336,7 @@ final class SettingsPage {
         control.setChecked(checked);
         control.setOnCheckedChangeListener((button, enabled) -> action.run(enabled));
         activity.add(parent, control, 1);
-        note(parent, subtitle);
+
     }
 
     private void note(LinearLayout parent, String content) {

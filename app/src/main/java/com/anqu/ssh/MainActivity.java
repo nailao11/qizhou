@@ -371,7 +371,7 @@ public final class MainActivity extends Activity {
         if (saved.isEmpty()) {
             LinearLayout welcome = column();
             welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
-            welcome.setBackground(surface(PANEL, BORDER, 16));
+            welcome.setBackground(panel());
             add(welcome, text("暂无服务器", 17, TEXT, true), 0);
             add(welcome, text("添加连接后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
             Button create = button("添加第一台服务器", true);
@@ -445,7 +445,7 @@ public final class MainActivity extends Activity {
 
     private View serverCard(Profile profile) {
         LinearLayout card = column();
-        card.setBackground(surface(PANEL, BORDER, 15));
+        card.setBackground(panel());
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(12), dp(4), dp(12));
@@ -454,7 +454,9 @@ public final class MainActivity extends Activity {
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR : UiIcon.Kind.SERVER,
             pinned ? AMBER : ACCENT));
-        row.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        icon.setBackground(surface(tone(pinned ? AMBER : ACCENT), 0, CONTROL));
+        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
         LinearLayout info = column();
         info.setPadding(dp(12), 0, 0, 0);
         TextView title = text(profile.title(), 16, TEXT, true);
@@ -483,7 +485,7 @@ public final class MainActivity extends Activity {
         pageHeader(page, "服务器详情", this::showHome);
         LinearLayout summary = column();
         summary.setPadding(dp(18), dp(16), dp(18), dp(18));
-        summary.setBackground(surface(PANEL, PANEL, 18));
+        summary.setBackground(panel());
         add(summary, text(p.title(), 21, TEXT, true), 0);
         TextView address = text(p.user() + "@" + p.address(), 15, MUTED, false);
         address.setTextIsSelectable(true);
@@ -596,7 +598,7 @@ public final class MainActivity extends Activity {
         pageHeader(page, profile == null ? "添加服务器" : "编辑服务器", this::leaveEditor);
         LinearLayout card = column();
         card.setPadding(dp(15), dp(10), dp(15), dp(15));
-        card.setBackground(surface(PANEL, BORDER, 15));
+        card.setBackground(panel());
         add(page, card, 12);
 
         add(card, text("连接信息", 16, ACCENT, true), 6);
@@ -660,7 +662,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout sshOptions = column();
         sshOptions.setPadding(dp(13), dp(5), dp(13), dp(8));
-        sshOptions.setBackground(surface(PANEL, BORDER, 15));
+        sshOptions.setBackground(panel());
         add(page, sshOptions, 10);
         tmux = new CheckBox(this);
         tmux.setBackground(feedback(12));
@@ -1667,7 +1669,7 @@ public final class MainActivity extends Activity {
     ImageButton iconButton(UiIcon.Kind icon, String label, Runnable action) {
         ImageButton button = new ImageButton(this);
         button.setPadding(dp(14), dp(14), dp(14), dp(14));
-        button.setBackground(feedback(24));
+        button.setBackground(feedback(CONTROL));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(new UiIcon(icon, ACCENT));
         button.setContentDescription(label);
@@ -1690,6 +1692,7 @@ public final class MainActivity extends Activity {
         button.setStateListAnimator(null);
         button.setSingleLine(true);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setTextSize(14);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
@@ -1699,7 +1702,7 @@ public final class MainActivity extends Activity {
             new int[]{0xff738195, active}));
         button.setBackground(new android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(primary ? 0x24102638 : ((ACCENT & 0xffffff) | 0x1f000000)),
-            surface(primary ? ACCENT : PANEL, primary ? ACCENT : BORDER, 13), null));
+            surface(primary ? ACCENT : tone(MUTED), 0, CONTROL), null));
         return button;
     }
 
@@ -1724,11 +1727,20 @@ public final class MainActivity extends Activity {
         parent.addView(view, place);
     }
 
+    static final int CONTROL = 12;
+    static final int CARD = 16;
+
+    static int tone(int color) {
+        return androidx.core.graphics.ColorUtils.blendARGB(PANEL, color, PANEL == 0xffffffff ? .08f : .11f);
+    }
+
+    GradientDrawable panel() { return surface(PANEL, 0, CARD); }
+
     GradientDrawable surface(int fill, int stroke, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
         shape.setCornerRadius(dp(radius));
-        shape.setStroke(dp(1), stroke);
+        if (stroke != 0 && stroke != fill) shape.setStroke(dp(1), stroke);
         return shape;
     }
 

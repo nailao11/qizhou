@@ -26,13 +26,14 @@ final class QizhouDialog extends Dialog {
         super(activity);
         this.activity = activity;
         shell = activity.column();
-        shell.setBackground(activity.surface(MainActivity.PANEL, Color.TRANSPARENT, 24));
+        shell.setBackground(activity.surface(MainActivity.PANEL, Color.TRANSPARENT, 20));
         shell.setClipToOutline(true);
         shell.setPadding(dp(12), dp(14), dp(12), dp(12));
         header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(10), dp(4), dp(8), dp(4));
-        TextView heading = activity.text(title, 19, MainActivity.TEXT, true);
+        TextView heading = activity.text(title, 18, MainActivity.TEXT, false);
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         heading.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setMaxLines(2);
@@ -107,8 +108,8 @@ final class QizhouDialog extends Dialog {
         row.setFocusable(true);
         row.setContentDescription(title);
         row.setSelected(selected);
-        if (selected) row.setBackground(activity.surface((tint & 0xffffff) | 0x17000000, Color.TRANSPARENT, 13));
-        row.setForeground(activity.feedback(13));
+        if (selected) row.setBackground(activity.surface((tint & 0xffffff) | 0x17000000, Color.TRANSPARENT, MainActivity.CONTROL));
+        row.setForeground(activity.feedback(MainActivity.CONTROL));
         boolean choice = selected && !title.startsWith("#");
         if (icon != null && !choice) {
             android.widget.ImageView symbol = new android.widget.ImageView(activity);
@@ -165,18 +166,19 @@ final class QizhouDialog extends Dialog {
             header.addView(alert, 0, leading);
             button.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(0x33ffffff),
-                activity.surface(MainActivity.PANEL == Color.WHITE ? 0xffb62838 : 0xffbd3441, Color.TRANSPARENT, 14), null));
+                activity.surface(MainActivity.PANEL == Color.WHITE ? 0xffb62838 : 0xffbd3441, Color.TRANSPARENT, MainActivity.CONTROL), null));
             button.setTextColor(Color.WHITE);
         } else if (!primary) {
-            button.setBackground(activity.feedback(14));
+            button.setBackground(activity.feedback(MainActivity.CONTROL));
             button.setTextColor(MainActivity.MUTED);
         }
         button.setOnClickListener(view -> action.run());
         button.setSingleLine(false);
         button.setMaxLines(2);
         button.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
-        button.setTextSize(15);
-        button.setPadding(dp(10), dp(6), dp(10), dp(6));
+        button.setMinWidth(dp(64));
+        button.setMinimumWidth(dp(64));
+        button.setPadding(dp(16), dp(6), dp(16), dp(6));
         LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, -2, 1);
         if (footer.getChildCount() != 0) place.setMarginStart(dp(8));
         footer.addView(button, place);
@@ -191,7 +193,23 @@ final class QizhouDialog extends Dialog {
             only.setTextColor(MainActivity.TEXT);
             only.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf((MainActivity.ACCENT & 0xffffff) | 0x1c000000),
-                activity.surface(MainActivity.BG, Color.TRANSPARENT, 14), null));
+                activity.surface(MainActivity.BG, Color.TRANSPARENT, MainActivity.CONTROL), null));
+        }
+        if (footer.getChildCount() > 1) {
+            int required = 0;
+            for (int i = 0; i < footer.getChildCount(); i++) {
+                View action = footer.getChildAt(i);
+                action.measure(0, 0);
+                required += action.getMeasuredWidth() + dp(8);
+            }
+            boolean stack = required > dialogWidth() - dp(32);
+            if (stack) footer.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 0; i < footer.getChildCount(); i++) {
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(stack ? -1 : -2, -2);
+                if (i > 0 && stack) params.topMargin = dp(4);
+                if (i > 0 && !stack) params.setMarginStart(dp(8));
+                footer.getChildAt(i).setLayoutParams(params);
+            }
         }
         setContentView(shell);
         setCanceledOnTouchOutside(true);
@@ -219,8 +237,12 @@ final class QizhouDialog extends Dialog {
         window.setDimAmount(MainActivity.PANEL == Color.WHITE ? .34f : .54f);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        window.setLayout(dialogWidth(), -2);
+    }
+
+    private int dialogWidth() {
         int width = activity.getWindow().getDecorView().getWidth();
         if (width <= 0) width = activity.getResources().getDisplayMetrics().widthPixels;
-        window.setLayout(Math.min(dp(416), width - dp(width < dp(360) ? 28 : 44)), -2);
+        return Math.min(dp(384), width - dp(width < dp(360) ? 32 : 48));
     }
 }

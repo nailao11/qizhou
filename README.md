@@ -4,13 +4,13 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 
 [下载正式版](https://github.com/nailao11/qizhou/releases/latest) · [更新记录](CHANGELOG.md) · [问题跟踪](https://github.com/nailao11/qizhou/issues)
 
-| 服务器 | 连接配置 | 应用设置 |
+| 服务器 | 服务器详情 | 连接配置 |
 | --- | --- | --- |
-| ![服务器首页](docs/screenshots/home.png) | ![连接配置](docs/screenshots/server.png) | ![应用设置](docs/screenshots/settings.png) |
+| ![服务器列表](docs/screenshots/servers.png) | ![服务器详情](docs/screenshots/detail.png) | ![连接配置](docs/screenshots/server.png) |
 
-| 界面主题 | 终端预览 | 关于栖舟 |
+| 应用设置 | 终端设置 | 关于栖舟 |
 | --- | --- | --- |
-| ![云白主题](docs/screenshots/light.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
+| ![应用设置](docs/screenshots/settings.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
 
 | SSH 终端 | 会话管理 | 安全与数据 |
 | --- | --- | --- |
@@ -20,9 +20,9 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 | --- | --- | --- |
 | ![SFTP 目录](docs/screenshots/files.png) | ![终端字号](docs/screenshots/font-size.png) | ![松青主题](docs/screenshots/theme.png) |
 
-| 隐藏标题栏 | 断开确认 | 终端配色 |
+| 云白主题 | 断开确认 | 终端配色 |
 | --- | --- | --- |
-| ![隐藏标题栏](docs/screenshots/compact.png) | ![断开确认](docs/screenshots/disconnect.png) | ![终端配色](docs/screenshots/palette.png) |
+| ![云白主题](docs/screenshots/light.png) | ![断开确认](docs/screenshots/disconnect.png) | ![终端配色](docs/screenshots/palette.png) |
 
 ## 功能
 
@@ -54,7 +54,7 @@ SSH 和 SFTP 首次连接时需核对主机指纹。FTPS 校验服务器证书�
 
 ## 安装与更新
 
-正式版 APK 与 SHA-256 校验文件发布于 GitHub Releases。覆盖安装要求签名一致。启动检查仅在发现可安装的新版本时提醒，成功检查的间隔为 24 小时。手动检查位于「应用设置 → 关于栖舟」。
+GitHub Releases 提供正式版 APK、SHA-256 校验文件和 `qizhou-update.json`。应用优先读取版本清单，清单不可用时查询 GitHub API，再通过正式发布页核对版本。覆盖安装要求签名一致。启动检查仅在发现可安装的新版本时提醒，成功检查的间隔为 24 小时。手动检查位于「应用设置 → 关于栖舟」。
 
 应用内下载完成后核对 SHA-256、包名、版本和签名。安装由 Android 系统确认，也可从 GitHub Releases 手动下载。
 

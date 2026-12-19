@@ -6,18 +6,7 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-
 final class ReleaseUpdates {
-    private static final String API = "https://api.github.com/repos/nailao11/qizhou/releases/latest";
     private static final String RELEASES = "https://github.com/nailao11/qizhou/releases/tag/";
     private final MainActivity activity;
     private boolean busy;
@@ -70,7 +59,8 @@ final class ReleaseUpdates {
         if (!manual && !prefs.getBoolean("auto", true)) return;
         long now = System.currentTimeMillis();
         long elapsed = now - prefs.getLong("checked", 0);
-        if (!manual && elapsed >= 0 && elapsed < 86400000L) return;
+        long attempt = now - prefs.getLong("attempt", 0);
+        if (!manual && ((elapsed >= 0 && elapsed < 86400000L) || (attempt >= 0 && attempt < 900000L))) return;
         if (manual) {
             abandoned = false;
             report("正在检查更新…");
@@ -79,24 +69,28 @@ final class ReleaseUpdates {
         if (busy) return;
         busy = true;
 
+        prefs.edit().putLong("attempt", now).apply();
         new Thread(() -> {
             try {
-                JSONObject release = latest();
-                String installed = activity.getPackageManager()
-                    .getPackageInfo(activity.getPackageName(), 0).versionName;
-                String tag = release == null ? "" : release.getString("tag_name");
-                boolean newer = release != null && isNewer(tag, installed);
-                if (newer && !hasApk(release.getJSONArray("assets")))
-                    throw new IOException("Missing APK");
-                long length = newer ? apkLength(release.optJSONArray("assets"), tag) : 0;
-                String notes = newer ? release.optString("body", "").trim() : "";
+                String installed = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+                ReleaseSource source = new ReleaseSource(new ReleaseSource.Http(), prefs.getLong("apiAfter", 0));
+                ReleaseSource.Release release;
+                try {
+                    release = source.latest(installed, now);
+                } finally {
+                    prefs.edit().putLong("apiAfter", source.apiAfter()).apply();
+                }
+                String tag = release.tag();
+                boolean newer = isNewer(tag, installed);
+                long length = release.length();
+                String notes = release.notes().trim();
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
                     if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
                     prefs.edit().putLong("checked", now).apply();
                     if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
                         direct = feedback && activity.canShowManualUpdate();
-                        if (feedback) report("发现新版本 " + tag + "，可前往发布页下载。");
+                        if (feedback) report("发现新版本 " + tag);
                         pending = () -> {
                             QizhouDialog dialog = new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
                             .message((length > 0 ? String.format(java.util.Locale.ROOT, "%.1f MB\n\n", length / 1048576.0) : "")
@@ -110,7 +104,7 @@ final class ReleaseUpdates {
                         };
                         showPending();
                     } else {
-                        if (feedback) report(release == null ? "暂无正式版本，稍后可再次检查。" : "已是最新版本 · " + installed);
+                        if (feedback) report("已是最新版本 · " + installed);
                     }
                 });
             } catch (Exception error) {
@@ -121,7 +115,8 @@ final class ReleaseUpdates {
                         : error instanceof java.net.ConnectException ? "无法连接 GitHub"
                         : error instanceof javax.net.ssl.SSLException ? "安全连接失败"
                         : error instanceof IllegalArgumentException ? "发布版本号格式异常"
-                        : ("HTTP 403".equals(error.getMessage()) || "HTTP 429".equals(error.getMessage())) ? "GitHub 请求受限"
+                        : "HTTP 403".equals(error.getMessage()) ? "GitHub 拒绝了请求"
+                        : "HTTP 429".equals(error.getMessage()) ? "GitHub 请求受限"
                         : error instanceof java.net.SocketTimeoutException
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
@@ -155,53 +150,6 @@ final class ReleaseUpdates {
             if (difference != 0) return difference > 0;
         }
         return false;
-    }
-
-    private static long apkLength(JSONArray assets, String tag) throws Exception {
-        String apk = "qizhou-" + tag + ".apk";
-        long size = 0;
-        boolean checksum = false;
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject item = assets.getJSONObject(i);
-            if (!"uploaded".equals(item.optString("state"))) continue;
-            if (apk.equals(item.optString("name"))) size = item.optLong("size");
-            if ((apk + ".sha256").equals(item.optString("name"))) checksum = true;
-        }
-        return checksum && size > 0 && size <= 134217728 ? size : 0;
-    }
-
-    private static boolean hasApk(JSONArray assets) throws Exception {
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject asset = assets.getJSONObject(i);
-            if ("uploaded".equals(asset.optString("state"))
-                    && asset.optString("name").endsWith(".apk")) return true;
-        }
-        return false;
-    }
-
-    private static JSONObject latest() throws Exception {
-        HttpURLConnection connection = (HttpURLConnection) new URL(API).openConnection();
-        try {
-            connection.setUseCaches(false);
-            connection.setConnectTimeout(10000);
-            connection.setReadTimeout(10000);
-            connection.setRequestProperty("User-Agent", "Qizhou-Android");
-            int status = connection.getResponseCode();
-            if (status == 404) return null;
-            if (status != 200) throw new IOException("HTTP " + status);
-            try (InputStream input = connection.getInputStream()) {
-                ByteArrayOutputStream body = new ByteArrayOutputStream();
-                byte[] buffer = new byte[4096];
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    if (body.size() + count > 1048576) throw new IOException("Release too large");
-                    body.write(buffer, 0, count);
-                }
-                return new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8));
-            }
-        } finally {
-            connection.disconnect();
-        }
     }
 
     private void open(String tag) {
