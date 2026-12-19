@@ -101,7 +101,8 @@ final class ReleaseSource {
             return new Release(tag, file.bytes, "");
         } catch (IOException unavailable) {
             if ("Missing APK".equals(unavailable.getMessage()) || failure == null) throw unavailable;
-            throw failure;
+            if (failure instanceof IOException io) throw io;
+            throw new IOException("Invalid release response", failure);
         }
     }
 

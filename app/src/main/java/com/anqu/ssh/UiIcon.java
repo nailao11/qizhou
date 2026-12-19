@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -28,6 +28,34 @@ final class UiIcon extends Drawable {
         canvas.translate(getBounds().left, getBounds().top);
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         switch (kind) {
+            case SHIELD -> {
+                path.reset();
+                path.moveTo(12, 2);
+                path.lineTo(20, 5);
+                path.lineTo(20, 10);
+                path.quadTo(20, 18, 12, 22);
+                path.quadTo(4, 18, 4, 10);
+                path.lineTo(4, 5);
+                path.close();
+                canvas.drawPath(path, paint);
+                line(canvas, 8.5f, 11.5f, 11, 14, 15.5f, 9.5f);
+            }
+            case PALETTE -> {
+                path.reset();
+                path.moveTo(12, 21);
+                path.cubicTo(0, 21, 0, 3, 12, 3);
+                path.cubicTo(22, 3, 24, 15, 17, 15);
+                path.lineTo(15, 15);
+                path.cubicTo(11, 15, 17, 21, 12, 21);
+                canvas.drawPath(path, paint);
+                canvas.drawPoint(7, 11, paint);
+                canvas.drawPoint(11, 7.5f, paint);
+                canvas.drawPoint(16, 9, paint);
+            }
+            case EXTERNAL -> {
+                line(canvas, 6, 18, 18, 6);
+                line(canvas, 7, 6, 18, 6, 18, 17);
+            }
             case ALERT -> {
                 canvas.drawCircle(12, 12, 9, paint);
                 line(canvas, 12, 7.5f, 12, 12.5f);
