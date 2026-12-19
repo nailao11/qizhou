@@ -202,7 +202,7 @@ final class QizhouDialog extends Dialog {
                 action.measure(0, 0);
                 required += action.getMeasuredWidth() + dp(8);
             }
-            boolean stack = required > Math.min(dp(384), getResources().getDisplayMetrics().widthPixels - dp(48)) - dp(32);
+            boolean stack = required > dialogWidth() - dp(32);
             if (stack) footer.setOrientation(LinearLayout.VERTICAL);
             for (int i = 0; i < footer.getChildCount(); i++) {
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(stack ? -1 : -2, -2);
@@ -237,8 +237,12 @@ final class QizhouDialog extends Dialog {
         window.setDimAmount(MainActivity.PANEL == Color.WHITE ? .34f : .54f);
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        window.setLayout(dialogWidth(), -2);
+    }
+
+    private int dialogWidth() {
         int width = activity.getWindow().getDecorView().getWidth();
         if (width <= 0) width = activity.getResources().getDisplayMetrics().widthPixels;
-        window.setLayout(Math.min(dp(384), width - dp(width < dp(360) ? 32 : 48)), -2);
+        return Math.min(dp(384), width - dp(width < dp(360) ? 32 : 48));
     }
 }
