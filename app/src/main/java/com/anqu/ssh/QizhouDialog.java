@@ -33,7 +33,7 @@ final class QizhouDialog extends Dialog {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(10), dp(4), dp(8), dp(4));
         TextView heading = activity.text(title, 18, MainActivity.TEXT, false);
-        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         heading.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setMaxLines(2);
