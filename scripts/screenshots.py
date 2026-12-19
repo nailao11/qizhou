@@ -88,11 +88,10 @@ while time.monotonic() < deadline:
     adb("shell", "uiautomator", "dump", "/sdcard/qizhou-ui.xml")
     root = ET.fromstring(adb("exec-out", "cat", "/sdcard/qizhou-ui.xml"))
     labels = [node.get("text", "") for node in root.iter("node")]
-    if any(label.startswith(("已是最新版本", "暂无正式版本", "发现新版本"))
-           or label.endswith("可更新") or label == "查看发布页"
-           or "点击「检查更新」重试" in label for label in labels):
+    if any(label.startswith(("已是最新版本", "发现新版本"))
+           or label.endswith("可更新") for label in labels):
         (out / "update.png").write_bytes(adb("exec-out", "screencap", "-p"))
         break
     time.sleep(0.5)
 else:
-    raise RuntimeError("Manual update check did not show a result")
+    raise RuntimeError("Manual update check did not confirm a release")

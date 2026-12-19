@@ -144,7 +144,7 @@ with socket.socket() as listener:
         tap("保存服务器")
         time.sleep(2)
         adb("shell", "am", "force-stop", "com.anqu.ssh")
-        assert b"Success" in adb("install", "-r", "qizhou-v0.8.1.apk")
+        assert b"Success" in adb("install", "-r", "qizhou-v0.8.2.apk")
         adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
         time.sleep(2)
         tap("Local")
