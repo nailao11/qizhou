@@ -55,6 +55,7 @@ public class ReleaseSourceTest {
             + "{\"state\":\"uploaded\",\"name\":\"qizhou-v0.8.2.apk.sha256\"}]}";
         ReleaseSource source = new ReleaseSource((url, head) -> url.equals(ReleaseSource.API) ? reply(200, api) : reply(404, ""), 0);
         assertEquals(123, source.latest("0.8.1", 0).length());
+        assertEquals("v0.8.2", source.latest("0.8.2", 0).tag());
     }
 
     private static ReleaseSource.Reply oldManifest() {
@@ -84,9 +85,14 @@ public class ReleaseSourceTest {
         assertEquals("v0.9.1", source.latest("0.9.0", 0).tag());
     }
 
-    @Test public void unconfirmedManifestDoesNotReportCurrent() {
+    @Test public void validManifestIsEnoughWhenOtherSourcesFail() throws Exception {
         ReleaseSource source = new ReleaseSource((url, head) ->
             url.equals(ReleaseSource.MANIFEST) ? oldManifest() : reply(503, ""), 0);
+        assertEquals("v0.9.0", source.latest("0.9.0", 0).tag());
+    }
+
+    @Test public void allSourcesUnavailableIsNotCurrent() {
+        ReleaseSource source = new ReleaseSource((url, head) -> reply(503, ""), 0);
         assertThrows(IOException.class, () -> source.latest("0.9.0", 0));
     }
 }
