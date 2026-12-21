@@ -77,11 +77,13 @@ public final class MainActivity extends Activity {
             if (resumeTerminal && service.active() && filePage == null && !editing && !details && !showingSettings) showTerminal();
             resumeTerminal = true;
             service.observe(observer);
+            refreshHomeResume();
         }
 
         @Override public void onServiceDisconnected(ComponentName name) {
             service = null;
             if (showingTerminal) showHome();
+            else refreshHomeResume();
         }
     };
 
@@ -149,7 +151,166 @@ public final class MainActivity extends Activity {
     private Button terminalAction;
     private ImageButton pasteButton;
     private TerminalView terminalView;
-    private Button homeResume;
+
+    private LinearLayout dock, sessionList;
+    private String sessionStamp;
+    private final Runnable sessionClock = new Runnable() {
+        @Override public void run() {
+            if (!sessionTab || !visible) return;
+            renderSessions();
+            root.postDelayed(this, 30000);
+        }
+    };
+    private boolean sessionTab;
+    private TextView recentTitle;
+    private LinearLayout recentCard, searchBar;
+
+    TextView shortcut(String label, UiIcon.Kind glyph, int color, Runnable run) {
+        TextView tab = text(label, 12, color, false);
+        tab.setGravity(Gravity.CENTER);
+        tab.setMinimumHeight(dp(56));
+        UiIcon icon = new UiIcon(glyph, color);
+        icon.setBounds(0,0,dp(20),dp(20));
+        tab.setCompoundDrawables(null, icon, null, null);
+        tab.setCompoundDrawablePadding(dp(3));
+        tab.setBackground(feedback(CARD));
+        tab.setOnClickListener(v -> run.run());
+        return tab;
+    }
+
+    void navigation(int selected) {
+        if (dock != null) root.removeView(dock);
+        dock = null;
+        if (selected < 0) return;
+        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1,0,1);
+        root.getChildAt(0).setLayoutParams(content);
+        dock = new LinearLayout(this);
+        dock.setBackground(surface(PANEL, BORDER, 24));
+        dock.setClipToOutline(true);
+        String[] labels = {"服务器","会话","设置"};
+        UiIcon.Kind[] icons = {UiIcon.Kind.NODES,UiIcon.Kind.LINK,UiIcon.Kind.SETTINGS};
+        for (int i=0;i<3;i++) {
+            int pos = i;
+            TextView tab = shortcut(labels[i], icons[i], i == selected ? ACCENT : MUTED, () -> {
+                if (pos == selected) return;
+                if (pos == 0) showHome();
+                else if (pos == 1) showSessions();
+                else showSettings();
+            });
+            if (i == 2) tab.setContentDescription("应用设置");
+            tab.setSelected(i == selected);
+            dock.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
+        params.setMargins(dp(22),dp(4),dp(22),dp(10));
+        root.addView(dock,params);
+    }
+
+    void showSessions() {
+        showingSettings = false;
+        settingsPage = null;
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
+        LinearLayout page = scrollPage();
+        sessionTab = true;
+        syncBack();
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(text("会话",20,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
+        head.addView(iconButton(UiIcon.Kind.PLUS,"新建连接",()->showEditor(null,false)),
+            new LinearLayout.LayoutParams(dp(48),dp(48)));
+        add(page,head,0);
+        sessionList = column();
+        add(page,sessionList,0);
+        sessionStamp = null;
+        root.removeCallbacks(sessionClock);
+        sessionClock.run();
+        navigation(1);
+    }
+
+    private void renderSessions() {
+        if (!sessionTab || sessionList == null) return;
+        if (service == null) {
+            sessionList.removeAllViews();
+            sessionStamp = null;
+            add(sessionList,text("正在连接会话服务…",14,MUTED,false),20);
+            return;
+        }
+        var live = service.sessions();
+        var ended = service.recentlyClosed();
+        StringBuilder key = new StringBuilder(ended.toString());
+        for (var s : live) key.append('|').append(s.number).append(s.status().title()).append(s.profileTitle()).append(s.duration());
+        if (key.toString().equals(sessionStamp)) return;
+        sessionStamp = key.toString();
+        sessionList.removeAllViews();
+        for (int group=0;group<3;group++) {
+            LinearLayout block = column();
+            block.setBackground(panel());
+            block.setClipToOutline(true);
+            for (var s : live) {
+                boolean online = s.status().phase() == SshService.Phase.ONLINE;
+                if (group != (online ? 0 : 1)) continue;
+                Runnable open = () -> {
+                    if (service != null && service.select(s)) showTerminal();
+                    else toast("会话已结束");
+                };
+                sessionRow(block,s.profileTitle(),s.endpoint(),online ? s.duration() : s.status().title(),
+                    online ? (PANEL == -1 ? 0xff258554 : 0xff83cfa2) : AMBER,open,
+                    () -> new QizhouDialog(this,s.profileTitle()).option("打开终端",UiIcon.Kind.TERMINAL,open)
+                        .option("断开连接",UiIcon.Kind.CLOSE, () -> new QizhouDialog(this,"断开当前会话？")
+                            .action("取消",false,null).action("断开",true,s::stopConnection).show()).show());
+            }
+            if (group == 2) for (String id : ended) {
+                Profile p = profiles.find(id);
+                if (p == null || p.protocol()!=Protocol.SSH) continue;
+                sessionRow(block,p.title(),p.user()+"@"+p.address(),"重连",MUTED,
+                    () -> openProfile(p,false), () -> serviceForget(id));
+            }
+            if (block.getChildCount()==0) continue;
+            add(sessionList,text(new String[]{"已连接","连接中","已断开"}[group]+"  "+block.getChildCount(),14,MUTED,false),22);
+            add(sessionList,block,10);
+        }
+        if (sessionList.getChildCount()==0) {
+            add(sessionList,text("暂无会话",16,MUTED,false),24);
+            Button choose = button("选择服务器",false);
+            choose.setOnClickListener(v -> showHome());
+            add(sessionList,choose,14);
+        }
+    }
+
+    private void serviceForget(String id) {
+        new QizhouDialog(this,"会话记录").option("移除此记录",UiIcon.Kind.CLOSE,()->{
+            if (service != null) service.forgetClosed(id);
+            renderSessions();
+        }).show();
+    }
+
+    private void sessionRow(LinearLayout group,String title,String endpoint,String action,int dot,Runnable open,Runnable more) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14),dp(9),0,dp(9));
+        row.setBackground(feedback(0));
+        row.setOnClickListener(v -> open.run());
+        android.widget.FrameLayout badge = new android.widget.FrameLayout(this);
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(new UiIcon(UiIcon.Kind.CONSOLE,TEXT));
+        badge.addView(icon,new android.widget.FrameLayout.LayoutParams(dp(22),dp(22)));
+        View status = new View(this);
+        status.setBackground(surface(dot,PANEL,6));
+        badge.addView(status,new android.widget.FrameLayout.LayoutParams(dp(10),dp(10),Gravity.BOTTOM|Gravity.END));
+        row.addView(badge,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        LinearLayout info = column();
+        info.setPadding(dp(10),0,dp(6),0);
+        add(info,text(title,15,TEXT,false),0);
+        TextView value = text(endpoint,12,MUTED,false);
+        value.setSingleLine();
+        value.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        add(info,value,3);
+        row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+        row.addView(text(action,12,action.equals("重连") ? ACCENT : MUTED,false));
+        row.addView(iconButton(UiIcon.Kind.MORE,title+"更多操作",more),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        group.addView(row);
+    }
+
     private byte[] keyBytes;
     private String keyName;
     private QizhouDialog fingerprintDialog;
@@ -210,6 +371,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
+        out.putBoolean("sessions",sessionTab);
         out.putString("filter", filter);
         out.putBoolean("terminal", showingTerminal);
         if (showingSettings && settingsPage != null) {
@@ -236,6 +398,7 @@ public final class MainActivity extends Activity {
     private void restorePage(Bundle state) {
         resumeTerminal = state.getBoolean("terminal");
         filter = state.getString("filter", "");
+        if (state.getBoolean("sessions")) { showSessions(); return; }
         if (state.containsKey("settings")) {
             showSettings();
             settingsFromTerminal = state.getBoolean("fromTerminal");
@@ -275,12 +438,17 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        if (sessionTab) {
+            root.removeCallbacks(sessionClock);
+            sessionClock.run();
+        }
         syncBack();
         if (service != null) service.setActivityVisible(true);
     }
 
     @Override protected void onStop() {
         visible = false;
+        root.removeCallbacks(sessionClock);
         syncBack();
         if (service != null) service.setActivityVisible(false);
         super.onStop();
@@ -310,6 +478,12 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout scrollPage() {
+        root.removeCallbacks(sessionClock);
+        sessionTab = false;
+        sessionList = null;
+        dock = null;
+        recentCard = null;
+        searchBar = null;
         syncBack();
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
@@ -344,21 +518,39 @@ public final class MainActivity extends Activity {
         masthead.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.drawable.qizhou_sail);
-        masthead.addView(mark, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        TextView title = text("栖舟", 23, TEXT, true);
+        masthead.addView(mark, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        TextView title = text("栖舟", 20, TEXT, true);
         title.setPadding(dp(10), 0, 0, 0);
         masthead.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         masthead.addView(iconButton(UiIcon.Kind.PLUS, "添加服务器", () -> showEditor(null, false)),
             new LinearLayout.LayoutParams(dp(48), dp(48)));
-        LinearLayout.LayoutParams gear = new LinearLayout.LayoutParams(dp(48), dp(48));
-        gear.setMarginStart(dp(8));
-        masthead.addView(iconButton(UiIcon.Kind.SETTINGS, "应用设置", this::showSettings), gear);
-        add(page, masthead, 0);
-        homeResume = button("", false);
-        homeResume.setOnClickListener(view -> {
-            if (service != null && service.hasSessions()) sessions();
+        ImageButton find = iconButton(UiIcon.Kind.SEARCH,"搜索服务器",()-> {
+            if (searchBar == null) return;
+            searchBar.setVisibility(View.VISIBLE);
+            View input = searchBar.getChildAt(0);
+            input.requestFocus();
+            getSystemService(InputMethodManager.class).showSoftInput(input,0);
         });
-        add(page, homeResume, 8);
+        masthead.addView(find,2,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        add(page, masthead, 0);
+        recentCard = column();
+        recentCard.setBackground(panel());
+        recentCard.setPadding(dp(16),dp(12),dp(12),dp(12));
+        add(recentCard,text("最近会话",14,MUTED,false),0);
+        LinearLayout recent = new LinearLayout(this);
+        recent.setGravity(Gravity.CENTER_VERTICAL);
+        recentCard.setContentDescription("活动会话");
+        recentCard.setOnClickListener(v -> sessions());
+        recentTitle = text("",15,TEXT,false);
+        recent.addView(recentTitle,new LinearLayout.LayoutParams(0,-2,1));
+        Button resume = button("继续会话",true);
+        resume.setOnClickListener(v -> {
+            if (service != null && service.hasSessions() && (service.active() || service.select(service.sessions().get(0)))) showTerminal();
+            else showSessions();
+        });
+        recent.addView(resume);
+        add(recentCard,recent,4);
+        add(page,recentCard,12);
         refreshHomeResume();
         TextView servers = text("服务器", 19, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) servers.setAccessibilityHeading(true);
@@ -368,6 +560,7 @@ public final class MainActivity extends Activity {
         var pins = getSharedPreferences("favorites", MODE_PRIVATE);
         saved.sort(java.util.Comparator.comparing((Profile p) -> !pins.getBoolean(p.id(), false))
             .thenComparing(this::groupOf, String.CASE_INSENSITIVE_ORDER));
+        find.setVisibility(saved.size()>1 ? View.VISIBLE : View.GONE);
         if (saved.isEmpty()) {
             LinearLayout welcome = column();
             welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
@@ -382,7 +575,6 @@ public final class MainActivity extends Activity {
             servers.setText("服务器 · " + saved.size());
             LinearLayout results = column();
             if (saved.size() > 1) {
-                for (Profile profile : saved) add(results, serverCard(profile), 10);
                 LinearLayout bar = new LinearLayout(this);
                 bar.setGravity(Gravity.CENTER_VERTICAL);
                 EditText search = new EditText(widgetContext());
@@ -403,7 +595,9 @@ public final class MainActivity extends Activity {
                 LinearLayout.LayoutParams clearSize = new LinearLayout.LayoutParams(-2, -2);
                 clearSize.leftMargin = dp(8);
                 bar.addView(clear, clearSize);
-                add(page, bar, 12);
+                searchBar = bar;
+                bar.setVisibility(filter.isEmpty()?View.GONE:View.VISIBLE);
+                add(page,bar,12);
                 TextView none = text("没有匹配的服务器，试试地址或用户名", 14, MUTED, false);
                 none.setGravity(Gravity.CENTER);
                 none.setVisibility(View.GONE);
@@ -420,12 +614,10 @@ public final class MainActivity extends Activity {
                         filter = value.toString();
                         syncBack();
                         String query = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
-                        int matches = 0;
-                        for (int i = 0; i < index.size(); i++) {
-                            boolean visible = index.get(i).contains(query);
-                            results.getChildAt(i).setVisibility(visible ? View.VISIBLE : View.GONE);
-                            if (visible) matches++;
-                        }
+                        java.util.List<Profile> filtered = new java.util.ArrayList<>();
+                        for (int i=0;i<index.size();i++) if(index.get(i).contains(query)) filtered.add(saved.get(i));
+                        renderProfiles(results,filtered);
+                        int matches = filtered.size();
                         servers.setText("服务器 · " + matches + (query.isEmpty() ? "" : " / " + saved.size()));
                         clear.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
                         none.setVisibility(matches == 0 ? View.VISIBLE : View.GONE);
@@ -436,11 +628,70 @@ public final class MainActivity extends Activity {
             } else {
                 filter = "";
                 syncBack();
-                for (Profile profile : saved) add(results, serverCard(profile), 10);
+                renderProfiles(results,saved);
             }
             add(page, results, 0);
         }
+        navigation(0);
         root.requestFocus();
+    }
+
+    private void renderProfiles(LinearLayout results, java.util.List<Profile> items) {
+        results.removeAllViews();
+        android.content.res.Configuration config = getResources().getConfiguration();
+        if (config.screenWidthDp < 350 || config.fontScale > 1.18f ||
+                !getSharedPreferences("appearance",0).getBoolean("grid",true)) {
+            for (Profile p:items) add(results,serverCard(p),10);
+            return;
+        }
+        for (int i=0;i<items.size();i+=2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setBaselineAligned(false);
+            for (int k=0;k<2;k++) {
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,-1,1);
+                if (k>0) size.setMarginStart(dp(10));
+                row.addView(i+k<items.size()?tile(items.get(i+k)):new View(this),size);
+            }
+            add(results,row,10);
+        }
+    }
+
+    private View tile(Profile p) {
+        boolean pinned = getSharedPreferences("favorites",0).getBoolean(p.id(),false);
+        LinearLayout card = column();
+        card.setBackground(panel());
+        card.setClipToOutline(true);
+        card.setForeground(feedback(CARD));
+        card.setPadding(dp(14),0,dp(2),dp(14));
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView glyph = new ImageView(this);
+        glyph.setImageDrawable(new UiIcon(p.protocol()==Protocol.SSH?UiIcon.Kind.RACK:UiIcon.Kind.FOLDER,TEXT));
+        top.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        top.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        ImageButton star = iconButton(UiIcon.Kind.STAR,pinned?"取消收藏":"收藏",()->{
+            getSharedPreferences("favorites",0).edit().putBoolean(p.id(),!pinned).apply();
+            showHome();
+        });
+        star.setImageDrawable(new UiIcon(UiIcon.Kind.STAR,pinned?AMBER:MUTED));
+        star.setSelected(pinned);
+        star.setPadding(dp(16),dp(16),dp(16),dp(16));
+        top.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        add(card,top,0);
+        TextView name = text(p.title(),15,TEXT,false);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setPadding(0,0,dp(10),0);
+        add(card,name,0);
+        TextView hostLabel = text(p.address(),12,MUTED,false);
+        hostLabel.setSingleLine();
+        hostLabel.setPadding(0,0,dp(10),0);
+        hostLabel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        add(card,hostLabel,4);
+        card.setContentDescription(p.title()+"的详情");
+        card.setOnClickListener(v -> serverDetails(p,pinned));
+        card.setOnLongClickListener(v -> {serverOptions(p,pinned); return true;});
+        return card;
     }
 
     private View serverCard(Profile profile) {
@@ -504,15 +755,19 @@ public final class MainActivity extends Activity {
         }
         add(page, summary, 16);
         if (p.protocol() == Protocol.SSH) {
-            Button shell = button("打开终端", true);
-            shell.setOnClickListener(v -> openProfile(p, false));
-            add(page, shell, 16);
+            LinearLayout actions = new LinearLayout(this);
+            actions.setBackground(panel());
+            actions.addView(shortcut("终端",UiIcon.Kind.CONSOLE,TEXT,()->openProfile(p,false)), new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(shortcut("文件",UiIcon.Kind.FOLDER,TEXT,()->openProfile(p,true)), new LinearLayout.LayoutParams(0,-2,1));
+            actions.addView(shortcut("编辑",UiIcon.Kind.EDIT,TEXT,()->showEditor(p,false)), new LinearLayout.LayoutParams(0,-2,1));
+            add(page,actions,12);
+        } else {
+            Button files = button("文件管理",true);
+            files.setOnClickListener(v -> openProfile(p,true));
+            add(page,files,12);
         }
-        Button files = button("文件管理", p.protocol() != Protocol.SSH);
-        files.setOnClickListener(v -> openProfile(p, true));
-        add(page, files, 8);
-        add(page, text("登录方式", 13, MUTED, true), 24);
-        add(page, text((p.keyName().isEmpty() ? "密码" : "私钥") + (p.hasSavedLogin() ? "  ·  已加密保存" : "  ·  连接时输入"), 15, TEXT, false), 8);
+        add(page,text("登录方式",13,MUTED,true),24);
+        add(page,text((p.keyName().isEmpty()?"密码":"私钥")+(p.hasSavedLogin()?"  ·  已加密保存":"  ·  连接时输入"),15,TEXT,false),8);
         if (p.protocol() == Protocol.SSH) {
             String fp = getSharedPreferences("host_keys", MODE_PRIVATE).getString(p.address(), "");
             add(page, text("主机指纹", 13, MUTED, true), 20);
@@ -1002,7 +1257,7 @@ public final class MainActivity extends Activity {
 
     private void syncBack() {
         if (Build.VERSION.SDK_INT < 33) return;
-        boolean nested = showingTerminal || filePage != null || showingSettings || editing || details || !filter.isEmpty();
+        boolean nested = sessionTab || showingTerminal || filePage != null || showingSettings || editing || details || !filter.isEmpty();
         int mode = !visible || !nested ? 0 : showingTerminal && compact ? 2 : 1;
         if (backMode == mode) return;
         if (unregisterBack != null) unregisterBack.run();
@@ -1026,7 +1281,7 @@ public final class MainActivity extends Activity {
         else if (filePage != null) leaveFiles();
         else if (showingSettings) leaveSettings();
         else if (editing) leaveEditor();
-        else if (details || showingTerminal) showHome();
+        else if (sessionTab || details || showingTerminal) showHome();
         else if (!filter.isEmpty()) {
             filter = "";
             showHome();
@@ -1069,7 +1324,10 @@ public final class MainActivity extends Activity {
     }
 
     static final String[] PALETTES = {"石墨蓝", "松青", "纯黑", "云白", "跟随系统"};
-    static final int[] HUES = {0xff82dafa, 0xff8be2c0, 0xffc5b6ff, 0xff1668b4, 0xff8194b0};
+    static final int[] HUES = {0xff92b4ff, 0xff8be2c0, 0xffc5b6ff, 0xff1668b4, 0xff8194b0};
+
+    static final int[] LIGHT_ACCENTS = {0xff2458cf,0xff006f76,0xff157047,0xff7441be,0xffa04c00,0xffb2305f};
+    static final int[] DARK_ACCENTS = {0xff92b4ff,0xff6edbdf,0xff84dca4,0xffc5abff,0xffffba72,0xffff9abb};
 
     int palette() {
         int i = getSharedPreferences("appearance", MODE_PRIVATE).getInt("palette", 0);
@@ -1079,11 +1337,12 @@ public final class MainActivity extends Activity {
     private void applyPalette() {
         int i = palette();
         if (i == 4) i = (getResources().getConfiguration().uiMode & 0x30) == 0x20 ? 0 : 3;
-        BG = new int[]{0xff0d1015, 0xff0c1717, 0xff000000, 0xfff2f5f9}[i];
-        PANEL = new int[]{0xff171c24, 0xff162724, 0xff131316, 0xffffffff}[i];
-        BORDER = new int[]{0xff293340, 0xff29423b, 0xff29282f, 0xffd9e1eb}[i];
+        BG = new int[]{0xff0c1017, 0xff0c1717, 0xff000000, 0xfff3f5fa}[i];
+        PANEL = new int[]{0xff222b38, 0xff1b302e, 0xff17171b, 0xffffffff}[i];
+        BORDER = new int[]{0xff536477, 0xff46655e, 0xff484850, 0xffe2e6ef}[i];
         MUTED = new int[]{0xffa4b0c0, 0xffa9beb6, 0xffb4b1c0, 0xff556477}[i];
-        ACCENT = HUES[i];
+        int tint = getSharedPreferences("appearance",0).getInt("accent",-1);
+        ACCENT = tint >= 0 && tint < LIGHT_ACCENTS.length ? (i==3?LIGHT_ACCENTS:DARK_ACCENTS)[tint] : HUES[i];
         TEXT = i == 3 ? 0xff182431 : 0xffedf3fa;
         DANGER = i == 3 ? 0xffaf3040 : 0xffffb9ad;
         AMBER = i == 3 ? 0xff945805 : 0xffffcd80;
@@ -1219,6 +1478,9 @@ public final class MainActivity extends Activity {
 
     private void showTerminal() {
         if (service == null) return;
+        root.removeCallbacks(sessionClock);
+        sessionTab = false;
+        sessionList = null;
         closeFiles();
         details = false;
         editing = false;
@@ -1370,14 +1632,14 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshHomeResume() {
-        if (homeResume == null || editing || showingTerminal || showingSettings || filePage != null) return;
+        if (sessionTab) { renderSessions(); return; }
+        if (recentCard == null || showingTerminal || filePage != null) return;
         boolean active = service != null && service.hasSessions();
-        homeResume.setVisibility(active ? View.VISIBLE : View.GONE);
+        recentCard.setVisibility(active?View.VISIBLE:View.GONE);
         if (active) {
-            long waiting = service.sessions().stream().filter(s -> s.verification() != null).count();
-            String label = "活动会话  ·  " + service.sessions().size()
-                + (waiting > 0 ? "    " + waiting + " 个待确认" : "") + "    ›";
-            if (!label.contentEquals(homeResume.getText())) homeResume.setText(label);
+            var s = service.active()?service.selected():service.sessions().get(0);
+            String label = s.profileTitle()+"\n"+(s.status().phase()==SshService.Phase.ONLINE ? s.endpoint() : s.status().title());
+            if (!label.contentEquals(recentTitle.getText())) recentTitle.setText(label);
         }
     }
 
@@ -1711,7 +1973,7 @@ public final class MainActivity extends Activity {
         text.setText(value);
         text.setTextColor(color);
         text.setTextSize(size);
-        if (bold) text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (bold) text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         return text;
     }
 
@@ -1734,7 +1996,7 @@ public final class MainActivity extends Activity {
         return androidx.core.graphics.ColorUtils.blendARGB(PANEL, color, PANEL == 0xffffffff ? .08f : .11f);
     }
 
-    GradientDrawable panel() { return surface(PANEL, 0, CARD); }
+    GradientDrawable panel() { return surface(PANEL, BORDER, CARD); }
 
     GradientDrawable surface(int fill, int stroke, int radius) {
         GradientDrawable shape = new GradientDrawable();
