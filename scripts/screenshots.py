@@ -1,6 +1,7 @@
 """Capture public screenshots from a clean Android emulator with the debug APK installed."""
 from pathlib import Path
 import re
+import struct
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -31,8 +32,10 @@ def tap(label):
 
 def bottom():
     time.sleep(.5)
-    for _ in range(3):
-        adb("shell", "input", "swipe", "100", "860", "100", "190", "450")
+    width, height = struct.unpack(">II", adb("exec-out", "screencap", "-p")[16:24])
+    x = str(width // 3)
+    for _ in range(4):
+        adb("shell", "input", "swipe", x, str(height * 4 // 5), x, str(height // 5), "350")
     time.sleep(.5)
 
 
@@ -142,8 +145,7 @@ try:
     capture("large-home", "暂无服务器")
     tap("添加服务器")
     locate("服务器地址")
-    for _ in range(3):
-        adb("shell", "input", "swipe", "150", "850", "150", "180", "400")
+    bottom()
     capture("large-actions", "保存服务器")
 finally:
     adb("shell", "settings", "put", "system", "font_scale", previous if previous != "null" else "1.0")
