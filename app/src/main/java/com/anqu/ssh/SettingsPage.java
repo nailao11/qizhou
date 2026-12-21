@@ -70,10 +70,10 @@ final class SettingsPage {
         LinearLayout tools = section("外观");
         entry(tools, UiIcon.Kind.PALETTE, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
         shortcuts("终端设置",UiIcon.Kind.CONSOLE,this::terminal,"会话管理",UiIcon.Kind.LINK,activity::showSessions);
-        shortcuts("安全与数据",UiIcon.Kind.SHIELD,this::security,"连接设置",UiIcon.Kind.LINK,this::connections);
+        shortcuts("安全与数据",UiIcon.Kind.SHIELD,this::security,"连接设置",UiIcon.Kind.NETWORK,this::connections);
         LinearLayout system = section("应用");
-        entry(system, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
-        entry(system, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
+        entry(system, UiIcon.Kind.FOLDER, "文件管理", "", this::files);
+        entry(system, UiIcon.Kind.BELL, "系统设置", "", this::system);
         entry(system, UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
     }
 

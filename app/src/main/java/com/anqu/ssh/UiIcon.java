@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { DOWN, CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { DOWN, CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, NETWORK, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -168,6 +168,11 @@ final class UiIcon extends Drawable {
                     line(canvas,9,13,16,13);
                     line(canvas,9,16,kind == Kind.LOG ? 16 : 13,16);
                 }
+            }
+            case NETWORK -> {
+                canvas.drawCircle(12, 12, 9, paint);
+                canvas.drawOval(8, 3, 16, 21, paint);
+                canvas.drawLine(3, 12, 21, 12, paint);
             }
             case LINK -> {
                 canvas.rotate(-45,12,12);
