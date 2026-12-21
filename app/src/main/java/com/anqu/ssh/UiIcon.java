@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { DOWN, CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -139,13 +139,16 @@ final class UiIcon extends Drawable {
             case BACK -> { line(canvas, 11, 6, 5, 12, 11, 18); line(canvas, 5, 12, 20, 12); }
             case FORWARD -> line(canvas, 9, 6, 15, 12, 9, 18);
             case SETTINGS -> {
-                line(canvas, 4, 6, 20, 6);
-                line(canvas, 4, 12, 20, 12);
-                line(canvas, 4, 18, 20, 18);
                 paint.setStyle(Paint.Style.FILL);
-                canvas.drawCircle(8, 6, 2.4f, paint);
-                canvas.drawCircle(15, 12, 2.4f, paint);
-                canvas.drawCircle(10, 18, 2.4f, paint);
+                for (int tooth = 0; tooth < 8; tooth++) {
+                    canvas.drawRoundRect(10, 1, 14, 6, 1, 1, paint);
+                    canvas.rotate(45, 12, 12);
+                }
+                path.reset();
+                path.setFillType(Path.FillType.EVEN_ODD);
+                path.addCircle(12, 12, 8.6f, Path.Direction.CW);
+                path.addCircle(12, 12, 3.4f, Path.Direction.CW);
+                canvas.drawPath(path, paint);
                 paint.setStyle(Paint.Style.STROKE);
             }
             case MORE -> { dot(canvas, 6); dot(canvas, 12); dot(canvas, 18); }
@@ -192,6 +195,7 @@ final class UiIcon extends Drawable {
                 line(canvas, 12, 4, 12, 16);
                 line(canvas, 5, 16, 5, 20, 19, 20, 19, 16);
             }
+            case DOWN -> line(canvas, 5, 9, 12, 16, 19, 9);
             case BOTTOM -> {
                 line(canvas, 6, 9, 12, 15, 18, 9);
                 line(canvas, 5, 20, 19, 20);

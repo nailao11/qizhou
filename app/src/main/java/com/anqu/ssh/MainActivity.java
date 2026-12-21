@@ -165,18 +165,24 @@ public final class MainActivity extends Activity {
     private TextView recentTitle;
     private LinearLayout recentCard, searchBar;
 
-    TextView shortcut(String label, UiIcon.Kind glyph, int color, Runnable run) {
-        TextView tab = text(label, 12, color, false);
-        tab.setGravity(Gravity.CENTER);
-        tab.setMinimumHeight(dp(56));
-        UiIcon icon = new UiIcon(glyph, color);
-        icon.setBounds(0,0,dp(20),dp(20));
-        tab.setCompoundDrawables(null, icon, null, null);
-        tab.setCompoundDrawablePadding(dp(3));
-        tab.setBackground(feedback(CARD));
-        tab.setOnClickListener(v -> run.run());
-        return tab;
+    LinearLayout shortcut(String label, UiIcon.Kind glyph, int color, Runnable run) {
+        LinearLayout group = column();
+        group.setGravity(Gravity.CENTER);
+        group.setMinimumHeight(dp(58));
+        group.setPaddingRelative(dp(4), dp(8), dp(4), dp(8));
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(new UiIcon(glyph, color));
+        group.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView caption = text(label, 12, color, false);
+        caption.setGravity(Gravity.CENTER);
+        caption.setIncludeFontPadding(false);
+        add(group, caption, 4);
+        group.setForeground(feedback(CARD));
+        group.setFocusable(true);
+        group.setOnClickListener(v -> run.run());
+        return group;
     }
+
 
     void navigation(int selected) {
         if (dock != null) root.removeView(dock);
@@ -186,12 +192,13 @@ public final class MainActivity extends Activity {
         root.getChildAt(0).setLayoutParams(content);
         dock = new LinearLayout(this);
         dock.setBackground(surface(PANEL, BORDER, 24));
+        dock.setPadding(dp(3), dp(2), dp(3), dp(2));
         dock.setClipToOutline(true);
         String[] labels = {"服务器","会话","设置"};
         UiIcon.Kind[] icons = {UiIcon.Kind.NODES,UiIcon.Kind.LINK,UiIcon.Kind.SETTINGS};
         for (int i=0;i<3;i++) {
             int pos = i;
-            TextView tab = shortcut(labels[i], icons[i], i == selected ? ACCENT : MUTED, () -> {
+            LinearLayout tab = shortcut(labels[i], icons[i], i == selected ? ACCENT : MUTED, () -> {
                 if (pos == selected) return;
                 if (pos == 0) showHome();
                 else if (pos == 1) showSessions();
@@ -535,6 +542,7 @@ public final class MainActivity extends Activity {
         add(page, masthead, 0);
         recentCard = column();
         recentCard.setBackground(panel());
+        recentCard.setForeground(feedback(CARD));
         recentCard.setPadding(dp(16),dp(12),dp(12),dp(12));
         add(recentCard,text("最近会话",14,MUTED,false),0);
         LinearLayout recent = new LinearLayout(this);
@@ -697,6 +705,7 @@ public final class MainActivity extends Activity {
     private View serverCard(Profile profile) {
         LinearLayout card = column();
         card.setBackground(panel());
+        card.setClipToOutline(true);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(14), dp(12), dp(4), dp(12));
@@ -757,6 +766,8 @@ public final class MainActivity extends Activity {
         if (p.protocol() == Protocol.SSH) {
             LinearLayout actions = new LinearLayout(this);
             actions.setBackground(panel());
+            actions.setClipToOutline(true);
+            actions.setPadding(dp(3), dp(3), dp(3), dp(3));
             actions.addView(shortcut("终端",UiIcon.Kind.CONSOLE,TEXT,()->openProfile(p,false)), new LinearLayout.LayoutParams(0,-2,1));
             actions.addView(shortcut("文件",UiIcon.Kind.FOLDER,TEXT,()->openProfile(p,true)), new LinearLayout.LayoutParams(0,-2,1));
             actions.addView(shortcut("编辑",UiIcon.Kind.EDIT,TEXT,()->showEditor(p,false)), new LinearLayout.LayoutParams(0,-2,1));
@@ -868,7 +879,7 @@ public final class MainActivity extends Activity {
         protocol = selector(protocolLabels);
         protocol.setContentDescription("连接协议");
         protocol.setSelection(protocolValue.ordinal());
-        card.addView(protocol, new LinearLayout.LayoutParams(-1, dp(48)));
+        card.addView(protocol, new LinearLayout.LayoutParams(-1, -2));
         TextView ftpNote = text("FTP 会以明文传送登录信息和文件。", 13, AMBER, false);
         ftpNote.setVisibility(protocolValue == Protocol.FTP ? View.VISIBLE : View.GONE);
         add(card, ftpNote, 2);
@@ -880,7 +891,7 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams hostPlace = new LinearLayout.LayoutParams(0, -2, 1);
         hostPlace.rightMargin = dp(10);
         addressRow.addView(hostField, hostPlace);
-        addressRow.addView(portField, new LinearLayout.LayoutParams(dp(79), -2));
+        addressRow.addView(portField, new LinearLayout.LayoutParams(dp(getResources().getConfiguration().fontScale > 1.2f ? 104 : 86), -2));
         host = field(hostField, "服务器地址", "IP 或域名",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, profile == null ? "" : profile.host());
         port = field(portField, "端口", Integer.toString(protocolValue.port), InputType.TYPE_CLASS_NUMBER,
@@ -892,6 +903,8 @@ public final class MainActivity extends Activity {
             | InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
         secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         keyButton = button("", false);
+        keyButton.setSingleLine(false);
+        keyButton.setMaxLines(2);
         keyButton.setOnClickListener(view -> {
             if (keyBytes != null || usesSavedKey()) {
                 clearKey();
@@ -906,12 +919,7 @@ public final class MainActivity extends Activity {
         });
         add(card, keyButton, 8);
         updateKeyLabel();
-        remember = new CheckBox(this);
-        remember.setBackground(feedback(12));
-        remember.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, MUTED}));
-        remember.setMinHeight(dp(48));
-        remember.setText("在此手机上加密保存登录凭据");
-        remember.setTextColor(TEXT);
+        remember = formCheck("在此手机上加密保存登录凭据");
         remember.setChecked(profile == null ? preferences.rememberDefault() : profile.remember());
         add(card, remember, 8);
 
@@ -919,18 +927,14 @@ public final class MainActivity extends Activity {
         sshOptions.setPadding(dp(13), dp(5), dp(13), dp(8));
         sshOptions.setBackground(panel());
         add(page, sshOptions, 10);
-        tmux = new CheckBox(this);
-        tmux.setBackground(feedback(12));
-        tmux.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{ACCENT, MUTED}));
-        tmux.setMinHeight(dp(48));
-        tmux.setText("断线后恢复终端（服务器需已有 tmux）");
-        tmux.setTextColor(TEXT);
+        tmux = formCheck("断线后恢复终端（服务器需已有 tmux）");
         tmux.setChecked(profile != null && profile.restore());
         sshOptions.addView(tmux);
 
         LinearLayout interval = new LinearLayout(this);
         interval.setGravity(Gravity.CENTER_VERTICAL);
-        interval.addView(text("SSH 心跳间隔", 14, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView intervalTitle = text("SSH 心跳间隔", 14, TEXT, false);
+        interval.addView(intervalTitle, new LinearLayout.LayoutParams(0, -2, 1));
         String[] labels = new String[HEARTBEATS.length];
         for (int i = 0; i < labels.length; i++) labels[i] = HEARTBEATS[i] + " 秒";
         heartbeat = selector(labels);
@@ -939,7 +943,14 @@ public final class MainActivity extends Activity {
         for (int i = 0; i < HEARTBEATS.length; i++) {
             if (HEARTBEATS[i] == currentHeartbeat) heartbeat.setSelection(i);
         }
-        interval.addView(heartbeat, new LinearLayout.LayoutParams(dp(100), dp(48)));
+        interval.addView(heartbeat, new LinearLayout.LayoutParams(-2, -2));
+        if (getResources().getConfiguration().fontScale >= 1.2f
+                && getResources().getConfiguration().screenWidthDp < 420) {
+            interval.setOrientation(LinearLayout.VERTICAL);
+            intervalTitle.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            intervalTitle.setPadding(0, dp(6), 0, dp(6));
+            heartbeat.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        }
         add(sshOptions, interval, 0);
 
         Button save = button("保存服务器", false);
@@ -1024,12 +1035,48 @@ public final class MainActivity extends Activity {
         return PANEL == 0xffffffff ? new android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar) : this;
     }
 
+    private CheckBox formCheck(String label) {
+        CheckBox control = new CheckBox(widgetContext());
+        control.setBackground(feedback(CONTROL));
+        control.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
+            new int[]{ACCENT, MUTED}));
+        control.setMinHeight(dp(48));
+        control.setPaddingRelative(dp(6), dp(6), dp(6), dp(6));
+        control.setTextSize(14);
+        control.setTextColor(TEXT);
+        control.setText(label);
+        return control;
+    }
+
     private Spinner selector(String[] labels) {
         android.content.Context theme = widgetContext();
-        Spinner selector = new Spinner(theme);
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(theme, android.R.layout.simple_spinner_item, labels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        selector.setAdapter(adapter);
+        Spinner selector = new Spinner(theme, Spinner.MODE_DROPDOWN);
+        selector.setMinimumHeight(dp(48));
+        selector.setBackground(surface(BG, controlEdge(), CONTROL));
+        selector.setForeground(feedback(CONTROL));
+        selector.setPopupBackgroundDrawable(surface(PANEL, controlEdge(), CONTROL));
+        selector.setAdapter(new ArrayAdapter<String>(theme, android.R.layout.simple_spinner_item, labels) {
+            private TextView choice(int position, boolean menu) {
+                TextView value = text(getItem(position), 14, TEXT, false);
+                value.setGravity(Gravity.CENTER_VERTICAL);
+                value.setMinHeight(dp(48));
+                value.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
+                if (!menu || position == selector.getSelectedItemPosition()) {
+                    UiIcon icon = new UiIcon(menu ? UiIcon.Kind.CHECK : UiIcon.Kind.DOWN, menu ? ACCENT : MUTED);
+                    icon.setBounds(0, 0, dp(17), dp(17));
+                    value.setCompoundDrawablePadding(dp(8));
+                    value.setCompoundDrawablesRelative(null, null, icon, null);
+                }
+                if (menu) value.setBackground(feedback(CONTROL));
+                return value;
+            }
+            @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
+                return choice(position, false);
+            }
+            @Override public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
+                return choice(position, true);
+            }
+        });
         return selector;
     }
 
@@ -1351,7 +1398,7 @@ public final class MainActivity extends Activity {
 
     private void applySystemBars() {
         boolean light = PANEL == android.graphics.Color.WHITE;
-        if (Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 31) {
             android.view.WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
             if (controller != null) {
                 int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
@@ -1375,10 +1422,30 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(BG);
     }
 
+    int controlEdge() {
+        return PANEL == 0xffffffff ? 0xff78879c : 0xff788ca3;
+    }
+
+    private int pressColor() {
+        return (ACCENT & 0xffffff) | (PANEL == 0xffffffff ? 0x1c000000 : 0x22000000);
+    }
+
     android.graphics.drawable.RippleDrawable feedback(int radius) {
+        return new android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(pressColor()), null,
+            surface(0xffffffff, 0, radius));
+    }
+
+    android.graphics.drawable.Drawable buttonBackground(boolean primary) {
+        boolean light = PANEL == 0xffffffff;
+        android.graphics.drawable.StateListDrawable fills = new android.graphics.drawable.StateListDrawable();
+        fills.addState(new int[]{-android.R.attr.state_enabled}, surface(PANEL, BORDER, CONTROL));
+        fills.addState(new int[]{android.R.attr.state_selected}, surface(tone(ACCENT), ACCENT, CONTROL));
+        fills.addState(new int[]{android.R.attr.state_focused}, surface(primary ? ACCENT : PANEL, TEXT, CONTROL));
+        fills.addState(new int[0], primary ? surface(ACCENT, 0, CONTROL)
+            : surface(light ? PANEL : tone(MUTED), controlEdge(), CONTROL));
         return new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf((ACCENT & 0xffffff) | 0x1f000000), null,
-            surface(0xffffffff, 0xffffffff, radius));
+            ColorStateList.valueOf(primary ? (light ? 0x44000000 : 0x55ffffff) : (light ? 0x20142945 : 0x24000000)),
+            fills, surface(0xffffffff, 0, CONTROL));
     }
 
     void applySelectableBackground(View view) {
@@ -1582,8 +1649,8 @@ public final class MainActivity extends Activity {
         terminalView.onModifiersChanged(() -> {
             ctrl.setSelected(terminalView.ctrl());
             alt.setSelected(terminalView.alt());
-            ctrl.setTextColor(terminalView.ctrl() ? ACCENT : TEXT);
-            alt.setTextColor(terminalView.alt() ? ACCENT : TEXT);
+            ctrl.setTextColor(TEXT);
+            alt.setTextColor(TEXT);
         });
         key(strip, "Esc", () -> terminalView.specialKey(KeyEvent.KEYCODE_ESCAPE));
         key(strip, "Tab", () -> terminalView.specialKey(KeyEvent.KEYCODE_TAB));
@@ -1659,7 +1726,7 @@ public final class MainActivity extends Activity {
             statusDetail.setVisibility(status.detail().isEmpty() || "直接连接".equals(status.detail()) ? View.GONE : View.VISIBLE);
             terminalAction.setText(service.active() ? "断开" : "首页");
             pasteButton.setEnabled(status.phase() == SshService.Phase.ONLINE);
-            pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.4f);
+            pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.7f);
         }
         terminalView.invalidate();
         if (resumed) displayFingerprint();
@@ -1833,7 +1900,7 @@ public final class MainActivity extends Activity {
         boolean privateKey = selectedProtocol() == Protocol.SSH && (keyBytes != null || usesSavedKey());
         boolean saved = !removedKey && sameFormLogin() && editingProfile.hasSavedLogin();
         String currentKey = keyBytes == null && privateKey ? editingProfile.keyName() : keyName;
-        keyButton.setText(privateKey ? "私钥：" + currentKey + " · 移除" : "使用 SSH 私钥");
+        keyButton.setText(privateKey ? "移除私钥 · " + currentKey : "使用 SSH 私钥");
         secret.setHint(saved ? "留空继续使用已保存的凭据" : privateKey ? "私钥未加密可留空" : "输入密码");
         TextView label = (TextView) secret.getTag();
         label.setText(privateKey ? "私钥口令" : "服务器密码");
@@ -1852,7 +1919,7 @@ public final class MainActivity extends Activity {
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
         background.addState(new int[]{android.R.attr.state_focused}, surface(PANEL, ACCENT, 12));
-        background.addState(new int[0], surface(BG, BORDER, 12));
+        background.addState(new int[0], surface(BG, controlEdge(), 12));
         input.setBackground(background);
     }
 
@@ -1905,7 +1972,7 @@ public final class MainActivity extends Activity {
     Button addTool(LinearLayout parent, String label, Runnable action) {
         Button button = button(label, false);
         button.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, dp(48), 1);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, -2, 1);
         place.setMargins(dp(3), 0, dp(3), 0);
         parent.addView(button, place);
         return button;
@@ -1916,13 +1983,16 @@ public final class MainActivity extends Activity {
         item.setMinWidth(0);
         item.setMinimumWidth(0);
         item.setTextSize(12);
-        item.setPadding(dp(1), dp(6), dp(1), dp(5));
+        item.setIncludeFontPadding(false);
+        item.setPadding(dp(1), dp(8), dp(1), dp(8));
         UiIcon drawing = new UiIcon(icon, ACCENT);
         drawing.setBounds(0, 0, dp(18), dp(18));
         item.setCompoundDrawables(null, drawing, null, null);
         item.setCompoundDrawablePadding(dp(2));
         item.setOnClickListener(view -> action.run());
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, dp(56), 1);
+        item.setCompoundDrawableTintList(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+            new int[]{MUTED, ACCENT}));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1);
         size.setMargins(dp(2), 0, dp(2), 0);
         parent.addView(item, size);
         return item;
@@ -1958,13 +2028,13 @@ public final class MainActivity extends Activity {
         button.setTextSize(14);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(10), 0, dp(10), 0);
+        button.setPadding(dp(10), dp(7), dp(10), dp(7));
         int active = primary ? (PANEL == 0xffffffff ? 0xffffffff : 0xff092135) : TEXT;
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
-            new int[]{0xff738195, active}));
-        button.setBackground(new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? 0x24102638 : ((ACCENT & 0xffffff) | 0x1f000000)),
-            surface(primary ? ACCENT : tone(MUTED), 0, CONTROL), null));
+            new int[]{MUTED, active}));
+        button.setBackgroundTintList(null);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(buttonBackground(primary));
         return button;
     }
 

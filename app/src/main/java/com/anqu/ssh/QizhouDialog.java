@@ -26,7 +26,7 @@ final class QizhouDialog extends Dialog {
         super(activity);
         this.activity = activity;
         shell = activity.column();
-        shell.setBackground(activity.surface(MainActivity.PANEL, Color.TRANSPARENT, 20));
+        shell.setBackground(activity.surface(MainActivity.PANEL, MainActivity.BORDER, 20));
         shell.setClipToOutline(true);
         shell.setPadding(dp(12), dp(14), dp(12), dp(12));
         header = new LinearLayout(activity);
@@ -165,12 +165,12 @@ final class QizhouDialog extends Dialog {
             leading.setMarginEnd(dp(11));
             header.addView(alert, 0, leading);
             button.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(0x33ffffff),
+                android.content.res.ColorStateList.valueOf(0x33000000),
                 activity.surface(MainActivity.PANEL == Color.WHITE ? 0xffb62838 : 0xffbd3441, Color.TRANSPARENT, MainActivity.CONTROL), null));
             button.setTextColor(Color.WHITE);
         } else if (!primary) {
-            button.setBackground(activity.feedback(MainActivity.CONTROL));
-            button.setTextColor(MainActivity.MUTED);
+            button.setBackground(activity.buttonBackground(false));
+            button.setTextColor(MainActivity.TEXT);
         }
         button.setOnClickListener(view -> action.run());
         button.setSingleLine(false);
@@ -191,9 +191,7 @@ final class QizhouDialog extends Dialog {
         if (footer.getChildCount() == 1 && options) {
             Button only = (Button) footer.getChildAt(0);
             only.setTextColor(MainActivity.TEXT);
-            only.setBackground(new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf((MainActivity.ACCENT & 0xffffff) | 0x1c000000),
-                activity.surface(MainActivity.BG, Color.TRANSPARENT, MainActivity.CONTROL), null));
+            only.setBackground(activity.buttonBackground(false));
         }
         if (footer.getChildCount() > 1) {
             int required = 0;

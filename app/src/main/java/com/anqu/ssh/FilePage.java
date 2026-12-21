@@ -139,8 +139,9 @@ final class FilePage implements AutoCloseable {
         activity.addTool(toolbar, UiIcon.Kind.SEARCH, "搜索", this::search);
         android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(activity);
         tools.setFillViewport(true);
-        toolbar.setMinimumWidth(activity.dp(324));
-        for (int i = 0; i < toolbar.getChildCount(); i++) toolbar.getChildAt(i).getLayoutParams().width = activity.dp(50);
+        int toolWidth = Math.max(activity.dp(50), Math.round(28 * activity.getResources().getDisplayMetrics().scaledDensity) + activity.dp(12));
+        toolbar.setMinimumWidth((toolWidth + activity.dp(4)) * toolbar.getChildCount());
+        for (int i = 0; i < toolbar.getChildCount(); i++) toolbar.getChildAt(i).getLayoutParams().width = toolWidth;
         tools.addView(toolbar, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
         activity.add(title, tools, 10);
 
@@ -177,7 +178,8 @@ final class FilePage implements AutoCloseable {
         selectAll = activity.addTool(buttons, "全选", this::toggleAll);
         batchDownload = activity.addTool(buttons, "下载", this::pickBatchDownload);
         batchDelete = activity.addTool(buttons, "删除", () -> delete(selection()));
-        batchDelete.setTextColor(MainActivity.DANGER);
+        batchDelete.setTextColor(new android.content.res.ColorStateList(
+            new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{MainActivity.MUTED, MainActivity.DANGER}));
         activity.add(selectionBar, buttons, 4);
         root.addView(selectionBar);
         selectionBar.setVisibility(View.GONE);
@@ -389,7 +391,7 @@ final class FilePage implements AutoCloseable {
         FileRow() {
             super(activity);
             setGravity(Gravity.CENTER_VERTICAL);
-            setForeground(activity.feedback(12));
+            setForeground(activity.feedback(MainActivity.CARD));
             setPadding(activity.dp(9), activity.dp(7), activity.dp(6), activity.dp(7));
             setMinimumHeight(activity.dp(60));
             fileIcon = new ImageView(activity);
@@ -418,7 +420,7 @@ final class FilePage implements AutoCloseable {
             fileIcon.setImageDrawable(new UiIcon(kind, checked ? MainActivity.BG : MainActivity.ACCENT));
             fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.tone(MainActivity.ACCENT), 0, MainActivity.CONTROL));
             setBackground(activity.surface(checked ? MainActivity.tone(MainActivity.ACCENT) : MainActivity.PANEL,
-                checked ? MainActivity.ACCENT : 0, MainActivity.CARD));
+                checked ? MainActivity.ACCENT : MainActivity.BORDER, MainActivity.CARD));
             name.setText(item.name());
             detail.setText(item.directory() ? "文件夹" : item.link() ? "链接" : size(item.bytes()));
             setOnClickListener(view -> {
@@ -464,6 +466,7 @@ final class FilePage implements AutoCloseable {
     private void updateSelection() {
         toolbar.getChildAt(5).setEnabled(!selecting && !busy && path != null);
         selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
+        selectionButton.setSelected(selecting);
         selectionButton.setText(selecting ? "完成" : "多选");
         int count = selected.size();
         selectionCount.setText("已选 " + count + " / " + entries.size() + " 项");

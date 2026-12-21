@@ -1,6 +1,7 @@
 """Capture public screenshots from a clean Android emulator with the debug APK installed."""
 from pathlib import Path
 import re
+import struct
 import subprocess
 import time
 import xml.etree.ElementTree as ET
@@ -29,8 +30,21 @@ def tap(label):
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def bottom():
+    time.sleep(.5)
+    width, height = struct.unpack(">II", adb("exec-out", "screencap", "-p")[16:24])
+    x = str(width // 3)
+    for _ in range(4):
+        adb("shell", "input", "swipe", x, str(height * 4 // 5), x, str(height // 5), "350")
+    time.sleep(.5)
+
+
 def capture(name, visible):
-    locate(visible)
+    try:
+        locate(visible)
+    except RuntimeError:
+        (out / f"{name}-failed.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        raise
     (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
@@ -38,6 +52,8 @@ adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
 capture("home", "暂无服务器")
 tap("添加服务器")
 capture("server", "服务器地址")
+bottom()
+capture("dark-actions", "保存服务器")
 adb("shell", "input", "keyevent", "4")
 tap("会话")
 capture("session-empty", "暂无会话")
@@ -49,7 +65,26 @@ capture("theme", "纯黑")
 tap("纯黑")
 capture("black", "石墨蓝")
 tap("云白")
+tap("紫色")
 capture("light", "跟随系统")
+adb("shell", "input", "keyevent", "4")
+capture("light-settings", "终端设置")
+tap("服务器")
+tap("添加服务器")
+locate("服务器地址")
+bottom()
+capture("light-actions", "保存服务器")
+x1, y1, x2, y2 = locate("保存服务器")
+x, y = str((x1+x2)//2), str((y1+y2)//2)
+hold = subprocess.Popen(["adb", "shell", "input", "swipe", x, y, x, y, "1400"])
+time.sleep(.35)
+(out / "pressed.png").write_bytes(adb("exec-out", "screencap", "-p"))
+hold.wait(timeout=8)
+adb("shell", "am", "force-stop", "com.anqu.ssh")
+adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
+tap("应用设置")
+tap("界面主题")
+tap("蓝色")
 adb("shell", "input", "keyevent", "4")
 tap("终端设置")
 tap("终端配色")
@@ -100,3 +135,17 @@ while time.monotonic() < deadline:
     time.sleep(0.5)
 else:
     raise RuntimeError("Manual update check did not confirm a release")
+
+previous = adb("shell", "settings", "get", "system", "font_scale").decode().strip()
+try:
+    adb("shell", "settings", "put", "system", "font_scale", "1.4")
+    time.sleep(1)
+    adb("shell", "am", "force-stop", "com.anqu.ssh")
+    adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
+    capture("large-home", "暂无服务器")
+    tap("添加服务器")
+    locate("服务器地址")
+    bottom()
+    capture("large-actions", "保存服务器")
+finally:
+    adb("shell", "settings", "put", "system", "font_scale", previous if previous != "null" else "1.0")

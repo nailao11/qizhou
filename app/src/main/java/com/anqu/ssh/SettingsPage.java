@@ -52,6 +52,7 @@ final class SettingsPage {
     }
 
     private void start(String title, boolean child) {
+        int offset = title.equals(route) && page.getParent() instanceof android.widget.ScrollView host ? host.getScrollY() : 0;
         if (isAbout()) activity.leaveAbout();
         route = title;
         nested = child;
@@ -60,7 +61,7 @@ final class SettingsPage {
         if (child) activity.pageHeader(page, title, leave);
         else activity.add(page,activity.text("设置",20,MainActivity.TEXT,true),8);
         page.post(() -> {
-            if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
+            if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, offset);
         });
     }
 
@@ -79,8 +80,8 @@ final class SettingsPage {
     private void shortcuts(String left, UiIcon.Kind a, Runnable first, String right, UiIcon.Kind b, Runnable second) {
         LinearLayout strip = new LinearLayout(activity);
         for (int i=0;i<2;i++) {
-            TextView item = activity.shortcut(i==0?left:right,i==0?a:b,MainActivity.TEXT,i==0?first:second);
-            item.setTextSize(14);
+            LinearLayout item = activity.shortcut(i==0?left:right,i==0?a:b,MainActivity.TEXT,i==0?first:second);
+            ((TextView) item.getChildAt(1)).setTextSize(14);
             item.setMinimumHeight(activity.dp(74));
             item.setBackground(activity.panel());
             item.setForeground(activity.feedback(MainActivity.CARD));
@@ -109,7 +110,7 @@ final class SettingsPage {
         for (int i = 0; i < MainActivity.PALETTES.length; i++) {
             int index = i;
             boolean selected = index == activity.palette();
-            row(body, MainActivity.PALETTES[i], () -> selected ? "当前" : "", refresh -> {
+            row(body, MainActivity.PALETTES[i], null, refresh -> {
                 if (!selected) {
                     activity.setPalette(index);
                     appearance();
@@ -117,12 +118,12 @@ final class SettingsPage {
             });
             LinearLayout item = (LinearLayout) body.getChildAt(body.getChildCount() - 1);
             LinearLayout swatch = activity.column();
-            int base = new int[]{0xff0d1015, 0xff0c1717, 0xff000000, 0xfff2f5f9, MainActivity.BG}[i];
+            int base = new int[]{0xff222b38, 0xff1b302e, 0xff000000, 0xfff3f5fa, MainActivity.PANEL}[i];
             swatch.setBackground(activity.surface(base, MainActivity.BORDER, 7));
             swatch.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
             for (int width : new int[]{20, 12}) {
                 android.view.View bar = new android.view.View(activity);
-                bar.setBackground(activity.surface(MainActivity.HUES[i], 0, 2));
+                bar.setBackground(activity.surface(i == 4 ? MainActivity.MUTED : MainActivity.HUES[i], 0, 2));
                 LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(activity.dp(width), activity.dp(3));
                 if (width == 12) p.topMargin = activity.dp(4);
                 swatch.addView(bar, p);
@@ -132,7 +133,11 @@ final class SettingsPage {
             item.addView(swatch, 0, size);
             item.removeViewAt(item.getChildCount() - 1);
             if (selected) {
-                item.setBackgroundColor(MainActivity.tone(MainActivity.ACCENT));
+                item.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), MainActivity.ACCENT, 10));
+                item.setForeground(activity.feedback(10));
+                LinearLayout.LayoutParams bounds = (LinearLayout.LayoutParams) item.getLayoutParams();
+                bounds.setMargins(activity.dp(5),activity.dp(4),activity.dp(5),activity.dp(4));
+                item.setPaddingRelative(activity.dp(11),activity.dp(8),activity.dp(9),activity.dp(8));
                 android.widget.ImageView check = new android.widget.ImageView(activity);
                 check.setImageDrawable(new UiIcon(UiIcon.Kind.CHECK, MainActivity.ACCENT));
                 item.addView(check, new LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)));
@@ -148,8 +153,10 @@ final class SettingsPage {
             int choice = i;
             android.widget.FrameLayout target = new android.widget.FrameLayout(activity);
             boolean active = prefs.getInt("accent",-1)==i;
-            TextView dot = activity.text(active?"✓":"",16,MainActivity.PANEL,true);
-            dot.setGravity(Gravity.CENTER);
+            android.widget.ImageView dot = new android.widget.ImageView(activity);
+            if (active) dot.setImageDrawable(new UiIcon(UiIcon.Kind.CHECK, MainActivity.PANEL));
+            dot.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+            target.setFocusable(true);
             dot.setBackground(activity.surface(tones[i],0,18));
             target.addView(dot,new android.widget.FrameLayout.LayoutParams(activity.dp(32),activity.dp(32),Gravity.CENTER));
             target.setContentDescription(names[i]+"色");
