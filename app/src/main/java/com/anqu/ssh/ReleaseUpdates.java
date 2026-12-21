@@ -27,18 +27,15 @@ final class ReleaseUpdates {
 
     void bind(android.widget.TextView view) {
         label = new java.lang.ref.WeakReference<>(view);
-        view.setVisibility(android.view.View.GONE);
-        if (busy && requested && !abandoned) report("正在检查更新…");
+        view.setText("");
+        if (busy && requested && !abandoned) report("检查中…");
     }
 
     private void report(String message) {
         android.widget.TextView view = label.get();
         if (view == null) return;
         view.setText(message);
-        view.setVisibility(android.view.View.VISIBLE);
-        if (!busy) view.postDelayed(() -> {
-            if (!busy && message.contentEquals(view.getText())) view.setVisibility(android.view.View.GONE);
-        }, 6000);
+        view.setTextColor(message.equals("重试") ? MainActivity.DANGER : MainActivity.ACCENT);
     }
 
     void showPending() {
@@ -63,7 +60,7 @@ final class ReleaseUpdates {
         if (!manual && ((elapsed >= 0 && elapsed < 86400000L) || (attempt >= 0 && attempt < 900000L))) return;
         if (manual) {
             abandoned = false;
-            report("正在检查更新…");
+            report("检查中…");
         }
         requested |= manual;
         if (busy) return;
@@ -104,7 +101,7 @@ final class ReleaseUpdates {
                         };
                         showPending();
                     } else {
-                        if (feedback) report("已是最新版本 · " + installed);
+                        if (feedback) report("已是最新版本");
                     }
                 });
             } catch (Exception error) {
@@ -120,7 +117,7 @@ final class ReleaseUpdates {
                         : error instanceof java.net.SocketTimeoutException
                         ? "连接超时" : "Missing APK".equals(error.getMessage())
                         ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
-                    if (feedback) report(reason + "，点击「检查更新」重试。");
+                    if (feedback) report("重试");
                     if (feedback && activity.canShowManualUpdate()) {
                         new QizhouDialog(activity, reason)
                             .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
@@ -134,6 +131,7 @@ final class ReleaseUpdates {
 
     private boolean finish() {
         busy = false;
+        if (requested && !abandoned) report("");
         boolean feedback = requested;
         requested = false;
         return feedback;

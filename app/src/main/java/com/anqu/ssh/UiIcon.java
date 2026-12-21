@@ -8,7 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind { CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -28,6 +28,27 @@ final class UiIcon extends Drawable {
         canvas.translate(getBounds().left, getBounds().top);
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         switch (kind) {
+            case NODES, RACK -> {
+                paint.setStyle(Paint.Style.FILL);
+                if (kind == Kind.NODES) {
+                    canvas.drawRoundRect(8,2,16,9,2,2,paint);
+                    canvas.drawRoundRect(1,15,9,22,2,2,paint);
+                    canvas.drawRoundRect(15,15,23,22,2,2,paint);
+                } else {
+                    for (int y : new int[]{3,13}) {
+                        path.reset();
+                        path.setFillType(Path.FillType.EVEN_ODD);
+                        path.addRoundRect(2,y,22,y+8,3,3,Path.Direction.CW);
+                        path.addCircle(18,y+4,1,Path.Direction.CW);
+                        canvas.drawPath(path,paint);
+                    }
+                }
+                paint.setStyle(Paint.Style.STROKE);
+                if (kind == Kind.NODES) {
+                    line(canvas,12,8,12,12);
+                    line(canvas,5,16,5,12,19,12,19,16);
+                }
+            }
             case SHIELD -> {
                 path.reset();
                 path.moveTo(12, 2);
@@ -94,6 +115,11 @@ final class UiIcon extends Drawable {
                 canvas.drawCircle(12,12,9,paint);
                 line(canvas,12,11,12,16);
                 canvas.drawPoint(12,7.5f,paint);
+            }
+            case CONSOLE -> {
+                canvas.drawRoundRect(2,3,22,21,4,4,paint);
+                line(canvas,6,8,10,12,6,16);
+                line(canvas,13,16,17,16);
             }
             case SCREEN -> {
                 canvas.drawRoundRect(2,4,22,17,2,2,paint);

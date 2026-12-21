@@ -135,6 +135,10 @@ public final class SshService extends Service {
     }
 
     private final java.util.List<Session> live = new java.util.ArrayList<>();
+    private final java.util.LinkedHashSet<String> closed = new java.util.LinkedHashSet<>();
+    java.util.List<String> recentlyClosed() { return new java.util.ArrayList<>(closed); }
+    void forgetClosed(String id) { closed.remove(id); }
+
     private Session current = new Session();
 
     java.util.List<Session> sessions() { return new java.util.ArrayList<>(live); }
@@ -163,6 +167,7 @@ public final class SshService extends Service {
     }
 
     void begin(String id, String title, SshTransport.Config config) {
+        closed.remove(id);
         current = new Session();
         live.add(current);
         current.begin(id, title, config);
@@ -263,8 +268,14 @@ public final class SshService extends Service {
             }
         }
         private void changed() {
-            if (!active()) live.remove(this);
-            if (current == this || !active() || verification != null) notifyObserver();
+            if (!active()) {
+                live.remove(this);
+                if (!profileId.isEmpty() && live.stream().noneMatch(s -> s.profileId.equals(profileId))) {
+                    closed.add(profileId);
+                    if (closed.size() > 30) closed.remove(closed.iterator().next());
+                }
+            }
+            notifyObserver();
         }
 
         private void update(Status next) {

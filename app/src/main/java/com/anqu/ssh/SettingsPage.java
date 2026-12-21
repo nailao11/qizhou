@@ -56,7 +56,9 @@ final class SettingsPage {
         route = title;
         nested = child;
         page.removeAllViews();
-        activity.pageHeader(page, title, leave);
+        activity.navigation(child ? -1 : 2);
+        if (child) activity.pageHeader(page, title, leave);
+        else activity.add(page,activity.text("设置",20,MainActivity.TEXT,true),8);
         page.post(() -> {
             if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
         });
@@ -64,22 +66,36 @@ final class SettingsPage {
 
     private void home() {
         start("应用设置", false);
-        LinearLayout tools = section("外观与操作");
+        LinearLayout tools = section("外观");
         entry(tools, UiIcon.Kind.PALETTE, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
-        entry(tools, UiIcon.Kind.TERMINAL, "终端设置", preferences.terminalSize() + " sp", this::terminal);
-        entry(tools, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
-        LinearLayout network = section("连接与系统");
-        entry(network, UiIcon.Kind.LINK, "连接设置", "默认参数", this::connections);
-        entry(network, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
-        entry(network, UiIcon.Kind.SHIELD, "安全与数据", "指纹与备份", this::security);
-        entry(section("应用"), UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
+        shortcuts("终端设置",UiIcon.Kind.CONSOLE,this::terminal,"会话管理",UiIcon.Kind.LINK,activity::showSessions);
+        shortcuts("安全与数据",UiIcon.Kind.SHIELD,this::security,"连接设置",UiIcon.Kind.LINK,this::connections);
+        LinearLayout system = section("应用");
+        entry(system, UiIcon.Kind.FOLDER, "文件管理", preferences.fileOrder().label, this::files);
+        entry(system, UiIcon.Kind.BELL, "系统设置", "后台与通知", this::system);
+        entry(system, UiIcon.Kind.INFO, "关于栖舟", "v" + version(), this::about);
+    }
+
+    private void shortcuts(String left, UiIcon.Kind a, Runnable first, String right, UiIcon.Kind b, Runnable second) {
+        LinearLayout strip = new LinearLayout(activity);
+        for (int i=0;i<2;i++) {
+            TextView item = activity.shortcut(i==0?left:right,i==0?a:b,MainActivity.TEXT,i==0?first:second);
+            item.setTextSize(14);
+            item.setMinimumHeight(activity.dp(74));
+            item.setBackground(activity.panel());
+            item.setForeground(activity.feedback(MainActivity.CARD));
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,-2,1);
+            if (i==1) size.setMarginStart(activity.dp(10));
+            strip.addView(item,size);
+        }
+        activity.add(page,strip,10);
     }
 
     private void entry(LinearLayout group, UiIcon.Kind kind, String title, String detail, Runnable open) {
         row(group, title, () -> detail, refresh -> open.run());
         LinearLayout line = (LinearLayout) group.getChildAt(group.getChildCount() - 1);
         android.widget.ImageView icon = new android.widget.ImageView(activity);
-        icon.setImageDrawable(new UiIcon(kind, MainActivity.ACCENT));
+        icon.setImageDrawable(new UiIcon(kind, MainActivity.TEXT));
         LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(activity.dp(19), activity.dp(19));
         box.setMarginEnd(activity.dp(12));
         line.addView(icon, 0, box);
@@ -123,6 +139,37 @@ final class SettingsPage {
             }
             item.setSelected(selected);
         }
+        var prefs = activity.getSharedPreferences("appearance",0);
+        LinearLayout colors = section("主题色");
+        LinearLayout strip = new LinearLayout(activity);
+        int[] tones = MainActivity.PANEL == -1 ? MainActivity.LIGHT_ACCENTS : MainActivity.DARK_ACCENTS;
+        String[] names = {"蓝","青","绿","紫","橙","粉"};
+        for (int i=0;i<tones.length;i++) {
+            int choice = i;
+            android.widget.FrameLayout target = new android.widget.FrameLayout(activity);
+            boolean active = prefs.getInt("accent",-1)==i;
+            TextView dot = activity.text(active?"✓":"",16,MainActivity.PANEL,true);
+            dot.setGravity(Gravity.CENTER);
+            dot.setBackground(activity.surface(tones[i],0,18));
+            target.addView(dot,new android.widget.FrameLayout.LayoutParams(activity.dp(32),activity.dp(32),Gravity.CENTER));
+            target.setContentDescription(names[i]+"色");
+            target.setSelected(active);
+            target.setBackground(activity.feedback(12));
+            target.setOnClickListener(v -> {
+                prefs.edit().putInt("accent",choice).apply();
+                activity.setPalette(activity.palette());
+                appearance();
+            });
+            strip.addView(target,new LinearLayout.LayoutParams(0,activity.dp(52),1));
+        }
+        colors.addView(strip);
+        row(colors,"恢复主题默认色",null,refresh -> {
+            prefs.edit().remove("accent").apply();
+            activity.setPalette(activity.palette());
+            appearance();
+        });
+        toggle(section("首页布局"),"双列卡片","关闭后使用单列列表",prefs.getBoolean("grid",true),
+            enabled -> prefs.edit().putBoolean("grid",enabled).apply());
     }
 
     void terminal() {
@@ -231,16 +278,25 @@ final class SettingsPage {
         activity.add(caption, activity.text("Android SSH 客户端 · v" + version(), 13, MainActivity.MUTED, false), 3);
         identity.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
         activity.add(brand, identity, 0);
-        android.widget.Button check = activity.button("检查更新", true);
-        check.setOnClickListener(v -> activity.checkUpdates(true));
-        activity.add(brand, check, 16);
         activity.add(page, brand, 12);
-        TextView status = centered("", 13, MainActivity.MUTED, 10);
+        LinearLayout check = new LinearLayout(activity);
+        check.setBackground(activity.panel());
+        check.setForeground(activity.feedback(MainActivity.CARD));
+        check.setPadding(inset,0,inset,0);
+        check.setGravity(Gravity.CENTER_VERTICAL);
+        check.setMinimumHeight(activity.dp(56));
+        check.addView(activity.text("检查更新",15,MainActivity.TEXT,false),new LinearLayout.LayoutParams(0,-2,1));
+        TextView status = activity.text("",13,MainActivity.ACCENT,false);
         status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
-
+        status.setGravity(Gravity.END);
+        status.setSingleLine();
+        status.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        check.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        check.setOnClickListener(v -> activity.checkUpdates(true));
+        activity.add(page,check,14);
         activity.bindUpdateStatus(status);
 
-        LinearLayout links = section("项目");
+        LinearLayout links = section("项目与支持");
         entry(links, UiIcon.Kind.LOG, "版本记录", "", () -> visit("/releases"));
         entry(links, UiIcon.Kind.EDIT, "反馈问题", "", () -> visit("/issues/new"));
         entry(links, UiIcon.Kind.CODE, "源代码", "GitHub", () -> visit(""));
