@@ -52,6 +52,7 @@ final class SettingsPage {
     }
 
     private void start(String title, boolean child) {
+        int offset = title.equals(route) && page.getParent() instanceof android.widget.ScrollView host ? host.getScrollY() : 0;
         if (isAbout()) activity.leaveAbout();
         route = title;
         nested = child;
@@ -60,7 +61,7 @@ final class SettingsPage {
         if (child) activity.pageHeader(page, title, leave);
         else activity.add(page,activity.text("设置",20,MainActivity.TEXT,true),8);
         page.post(() -> {
-            if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, 0);
+            if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, offset);
         });
     }
 

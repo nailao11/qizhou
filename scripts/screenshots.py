@@ -29,8 +29,19 @@ def tap(label):
     adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
+def bottom():
+    time.sleep(.5)
+    for _ in range(3):
+        adb("shell", "input", "swipe", "100", "860", "100", "190", "450")
+    time.sleep(.5)
+
+
 def capture(name, visible):
-    locate(visible)
+    try:
+        locate(visible)
+    except RuntimeError:
+        (out / f"{name}-failed.png").write_bytes(adb("exec-out", "screencap", "-p"))
+        raise
     (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p"))
 
 
@@ -38,7 +49,7 @@ adb("shell", "am", "start", "-W", "-n", "com.anqu.ssh/.MainActivity")
 capture("home", "暂无服务器")
 tap("添加服务器")
 capture("server", "服务器地址")
-adb("shell", "input", "swipe", "150", "820", "150", "160", "450")
+bottom()
 capture("dark-actions", "保存服务器")
 adb("shell", "input", "keyevent", "4")
 tap("会话")
@@ -58,7 +69,7 @@ capture("light-settings", "终端设置")
 tap("服务器")
 tap("添加服务器")
 locate("服务器地址")
-adb("shell", "input", "swipe", "150", "820", "150", "160", "450")
+bottom()
 capture("light-actions", "保存服务器")
 x1, y1, x2, y2 = locate("保存服务器")
 x, y = str((x1+x2)//2), str((y1+y2)//2)

@@ -1419,7 +1419,7 @@ public final class MainActivity extends Activity {
     }
 
     private int pressColor() {
-        return (ACCENT & 0xffffff) | (PANEL == 0xffffffff ? 0x36000000 : 0x40000000);
+        return (ACCENT & 0xffffff) | (PANEL == 0xffffffff ? 0x1c000000 : 0x22000000);
     }
 
     android.graphics.drawable.RippleDrawable feedback(int radius) {
@@ -1436,7 +1436,7 @@ public final class MainActivity extends Activity {
         fills.addState(new int[0], primary ? surface(ACCENT, 0, CONTROL)
             : surface(light ? PANEL : tone(MUTED), controlEdge(), CONTROL));
         return new android.graphics.drawable.RippleDrawable(
-            ColorStateList.valueOf(primary ? (light ? 0x44000000 : 0x55ffffff) : pressColor()),
+            ColorStateList.valueOf(primary ? (light ? 0x44000000 : 0x55ffffff) : (light ? 0x20142945 : 0x24000000)),
             fills, surface(0xffffffff, 0, CONTROL));
     }
 
@@ -1641,8 +1641,8 @@ public final class MainActivity extends Activity {
         terminalView.onModifiersChanged(() -> {
             ctrl.setSelected(terminalView.ctrl());
             alt.setSelected(terminalView.alt());
-            ctrl.setTextColor(terminalView.ctrl() ? ACCENT : TEXT);
-            alt.setTextColor(terminalView.alt() ? ACCENT : TEXT);
+            ctrl.setTextColor(TEXT);
+            alt.setTextColor(TEXT);
         });
         key(strip, "Esc", () -> terminalView.specialKey(KeyEvent.KEYCODE_ESCAPE));
         key(strip, "Tab", () -> terminalView.specialKey(KeyEvent.KEYCODE_TAB));
