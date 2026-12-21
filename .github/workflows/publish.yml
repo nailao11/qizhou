@@ -19,12 +19,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 50739194902
+          run-id: 50741063593
           name: qizhou-release-unsigned
           path: unsigned
       - name: Reattach offline APK signature and verify exact build
         run: |
-          git diff --exit-code 65b381d3b1e3e89ade41c16366ea4de70f40d9e2 HEAD -- app gradle gradlew settings.gradle build.gradle gradle.properties
+          git diff --exit-code 0de2c88ca4c79b578cb8249cdc36ba90371f1b01 HEAD -- app gradle gradlew settings.gradle build.gradle gradle.properties
           python3 - <<'PY'
           import base64, hashlib, json, struct, pathlib
           p = pathlib.Path

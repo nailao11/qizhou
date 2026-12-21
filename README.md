@@ -18,6 +18,10 @@
 | --- | --- | --- |
 | ![SSH 终端](docs/screenshots/terminal.png) | ![SFTP 目录](docs/screenshots/files.png) | ![应用设置](docs/screenshots/settings.png) |
 
+| 深色模式 | 浅色模式 | 主题与配色 |
+| --- | --- | --- |
+| ![深色服务器配置](docs/screenshots/dark-actions.png) | ![浅色服务器配置](docs/screenshots/light-actions.png) | ![选择主题和强调色](docs/screenshots/light.png) |
+
 ## 日常使用
 
 - **服务器**　点卡片查看详情，长按打开管理菜单。点星标可将常用服务器置顶。搜索支持名称、分组、地址和用户名。
