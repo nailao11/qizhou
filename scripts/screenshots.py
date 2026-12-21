@@ -39,6 +39,8 @@ capture("home", "暂无服务器")
 tap("添加服务器")
 capture("server", "服务器地址")
 adb("shell", "input", "keyevent", "4")
+tap("会话")
+capture("session-empty", "暂无会话")
 tap("应用设置")
 capture("settings", "终端设置")
 tap("界面主题")
@@ -82,6 +84,7 @@ tap("关于栖舟")
 capture("about", "检查更新")
 before = ET.fromstring(adb("exec-out", "cat", "/sdcard/qizhou-ui.xml"))
 assert not any("自动检查" in node.get("text", "") or "已是最新版本" in node.get("text", "") for node in before.iter("node"))
+links_before = locate("版本记录")
 tap("检查更新")
 deadline = time.monotonic() + 35
 while time.monotonic() < deadline:
@@ -90,6 +93,8 @@ while time.monotonic() < deadline:
     labels = [node.get("text", "") for node in root.iter("node")]
     if any(label.startswith(("已是最新版本", "发现新版本"))
            or label.endswith("可更新") for label in labels):
+        if "已是最新版本" in labels:
+            assert locate("版本记录") == links_before, "Update feedback moved the project list"
         (out / "update.png").write_bytes(adb("exec-out", "screencap", "-p"))
         break
     time.sleep(0.5)

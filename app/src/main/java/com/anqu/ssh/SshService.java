@@ -203,6 +203,11 @@ public final class SshService extends Service {
         String profileTitle() { return profileTitle; }
         void rename(String name) { profileTitle = name; }
         private long onlineSince;
+        String duration() {
+            if (status.phase() != Phase.ONLINE || onlineSince == 0) return "";
+            long minutes = (android.os.SystemClock.elapsedRealtime() - onlineSince) / 60000;
+            return minutes < 1 ? "刚刚" : minutes < 60 ? minutes+"分钟" : minutes/60+"小时"+minutes%60+"分";
+        }
         String elapsed() {
             if (status.phase() != Phase.ONLINE || onlineSince == 0) return "";
             long seconds = (android.os.SystemClock.elapsedRealtime() - onlineSince) / 1000;

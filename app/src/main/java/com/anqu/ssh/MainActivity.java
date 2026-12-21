@@ -154,6 +154,13 @@ public final class MainActivity extends Activity {
 
     private LinearLayout dock, sessionList;
     private String sessionStamp;
+    private final Runnable sessionClock = new Runnable() {
+        @Override public void run() {
+            if (!sessionTab || !visible) return;
+            renderSessions();
+            root.postDelayed(this, 30000);
+        }
+    };
     private boolean sessionTab;
     private TextView recentTitle;
     private LinearLayout recentCard, searchBar;
@@ -215,7 +222,8 @@ public final class MainActivity extends Activity {
         sessionList = column();
         add(page,sessionList,0);
         sessionStamp = null;
-        renderSessions();
+        root.removeCallbacks(sessionClock);
+        sessionClock.run();
         navigation(1);
     }
 
@@ -230,7 +238,7 @@ public final class MainActivity extends Activity {
         var live = service.sessions();
         var ended = service.recentlyClosed();
         StringBuilder key = new StringBuilder(ended.toString());
-        for (var s : live) key.append('|').append(s.number).append(s.status().title()).append(s.profileTitle()).append(s.elapsed());
+        for (var s : live) key.append('|').append(s.number).append(s.status().title()).append(s.profileTitle()).append(s.duration());
         if (key.toString().equals(sessionStamp)) return;
         sessionStamp = key.toString();
         sessionList.removeAllViews();
@@ -245,7 +253,7 @@ public final class MainActivity extends Activity {
                     if (service != null && service.select(s)) showTerminal();
                     else toast("会话已结束");
                 };
-                sessionRow(block,s.profileTitle(),s.endpoint(),online ? s.elapsed().replace(" · ","") : s.status().title(),
+                sessionRow(block,s.profileTitle(),s.endpoint(),online ? s.duration() : s.status().title(),
                     online ? (PANEL == -1 ? 0xff258554 : 0xff83cfa2) : AMBER,open,
                     () -> new QizhouDialog(this,s.profileTitle()).option("打开终端",UiIcon.Kind.TERMINAL,open)
                         .option("断开连接",UiIcon.Kind.CLOSE, () -> new QizhouDialog(this,"断开当前会话？")
@@ -430,12 +438,17 @@ public final class MainActivity extends Activity {
     @Override protected void onStart() {
         super.onStart();
         visible = true;
+        if (sessionTab) {
+            root.removeCallbacks(sessionClock);
+            sessionClock.run();
+        }
         syncBack();
         if (service != null) service.setActivityVisible(true);
     }
 
     @Override protected void onStop() {
         visible = false;
+        root.removeCallbacks(sessionClock);
         syncBack();
         if (service != null) service.setActivityVisible(false);
         super.onStop();
@@ -465,6 +478,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout scrollPage() {
+        root.removeCallbacks(sessionClock);
         sessionTab = false;
         sessionList = null;
         dock = null;
@@ -531,7 +545,7 @@ public final class MainActivity extends Activity {
         recent.addView(recentTitle,new LinearLayout.LayoutParams(0,-2,1));
         Button resume = button("继续会话",true);
         resume.setOnClickListener(v -> {
-            if (service != null && service.active()) showTerminal();
+            if (service != null && service.hasSessions() && (service.active() || service.select(service.sessions().get(0)))) showTerminal();
             else showSessions();
         });
         recent.addView(resume);
@@ -1464,6 +1478,7 @@ public final class MainActivity extends Activity {
 
     private void showTerminal() {
         if (service == null) return;
+        root.removeCallbacks(sessionClock);
         sessionTab = false;
         sessionList = null;
         closeFiles();
@@ -1623,7 +1638,7 @@ public final class MainActivity extends Activity {
         recentCard.setVisibility(active?View.VISIBLE:View.GONE);
         if (active) {
             var s = service.active()?service.selected():service.sessions().get(0);
-            String label = s.profileTitle()+"\n"+s.status().title();
+            String label = s.profileTitle()+"\n"+(s.status().phase()==SshService.Phase.ONLINE ? s.endpoint() : s.status().title());
             if (!label.contentEquals(recentTitle.getText())) recentTitle.setText(label);
         }
     }
