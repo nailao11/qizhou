@@ -197,9 +197,9 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1, 0, 1);
         root.getChildAt(0).setLayoutParams(content);
         dock = new LinearLayout(this);
-        dock.setBackground(surface(PANEL, BORDER, 28));
+        dock.setBackground(surface(PANEL, BORDER, 26));
         dock.setElevation(dp(PANEL == 0xffffffff ? 6 : 4));
-        dock.setPadding(dp(8), dp(5), dp(8), dp(5));
+        dock.setPadding(dp(8), dp(4), dp(8), dp(4));
         dock.setClipToOutline(true);
         String[] labels = {"服务器", "会话", "设置"};
         UiIcon.Kind[] icons = {UiIcon.Kind.NODES, UiIcon.Kind.LINK, UiIcon.Kind.SETTINGS};
@@ -209,8 +209,8 @@ public final class MainActivity extends Activity {
             int tint = active ? ACCENT : MUTED;
             LinearLayout tab = column();
             tab.setGravity(Gravity.CENTER);
-            tab.setMinimumHeight(dp(54));
-            tab.setPaddingRelative(dp(4), dp(5), dp(4), dp(5));
+            tab.setMinimumHeight(dp(48));
+            tab.setPaddingRelative(dp(4), dp(4), dp(4), dp(4));
             tab.setForeground(feedback(20));
             tab.setFocusable(true);
             tab.setOnClickListener(v -> {
@@ -220,22 +220,22 @@ public final class MainActivity extends Activity {
                 else showSettings();
             });
             android.widget.FrameLayout pill = new android.widget.FrameLayout(this);
-            if (active) pill.setBackground(surface(tone(ACCENT), 0, 15));
+            if (active) pill.setBackground(surface(tone(ACCENT), 0, 14));
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(new UiIcon(icons[i], tint));
-            android.widget.FrameLayout.LayoutParams iconSize = new android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER);
+            android.widget.FrameLayout.LayoutParams iconSize = new android.widget.FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER);
             pill.addView(icon, iconSize);
-            tab.addView(pill, new LinearLayout.LayoutParams(dp(54), dp(30)));
-            TextView caption = text(labels[i], 12, tint, active);
+            tab.addView(pill, new LinearLayout.LayoutParams(dp(52), dp(28)));
+            TextView caption = text(labels[i], 11, tint, active);
             caption.setGravity(Gravity.CENTER);
             caption.setIncludeFontPadding(false);
-            add(tab, caption, 3);
+            add(tab, caption, 2);
             if (i == 2) tab.setContentDescription("应用设置");
             tab.setSelected(active);
             dock.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMargins(dp(18), dp(4), dp(18), dp(10));
+        params.setMargins(dp(18), dp(2), dp(18), dp(6));
         root.addView(dock, params);
     }
 
@@ -563,7 +563,7 @@ public final class MainActivity extends Activity {
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
         LinearLayout page = column();
-        page.setPadding(dp(20), dp(16), dp(20), dp(20));
+        page.setPadding(dp(20), dp(12), dp(20), dp(16));
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
         return page;
     }

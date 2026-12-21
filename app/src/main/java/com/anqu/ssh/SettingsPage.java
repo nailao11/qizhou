@@ -64,7 +64,7 @@ final class SettingsPage {
         page.removeAllViews();
         activity.navigation(child ? -1 : 2);
         if (child) activity.pageHeader(page, title, leave);
-        else activity.add(page, activity.text("设置", 22, MainActivity.TEXT, true), 4);
+        else activity.add(page, activity.text("设置", 22, MainActivity.TEXT, true), 0);
         page.post(() -> {
             if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, offset);
         });
@@ -90,26 +90,26 @@ final class SettingsPage {
             Runnable action = i == 0 ? first : second;
             LinearLayout item = activity.column();
             item.setGravity(Gravity.CENTER);
-            item.setMinimumHeight(activity.dp(82));
-            item.setPadding(activity.dp(10), activity.dp(12), activity.dp(10), activity.dp(12));
+            item.setMinimumHeight(activity.dp(64));
+            item.setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8));
             item.setBackground(activity.panel());
             item.setForeground(activity.feedback(MainActivity.CARD));
             item.setFocusable(true);
             item.setOnClickListener(v -> action.run());
             ImageView icon = new ImageView(activity);
             icon.setImageDrawable(new UiIcon(glyph, MainActivity.ACCENT));
-            icon.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), 0, 11));
-            icon.setPadding(activity.dp(8), activity.dp(8), activity.dp(8), activity.dp(8));
-            item.addView(icon, new LinearLayout.LayoutParams(activity.dp(36), activity.dp(36)));
+            icon.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), 0, 10));
+            icon.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+            item.addView(icon, new LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)));
             TextView caption = activity.text(label, 14, MainActivity.TEXT, true);
             caption.setGravity(Gravity.CENTER);
             caption.setIncludeFontPadding(false);
-            activity.add(item, caption, 8);
+            activity.add(item, caption, 5);
             LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1);
             if (i == 1) size.setMarginStart(activity.dp(10));
             strip.addView(item, size);
         }
-        activity.add(page, strip, 10);
+        activity.add(page, strip, 8);
     }
 
     private void entry(LinearLayout group, UiIcon.Kind kind, String title, String detail, Runnable open) {
@@ -395,12 +395,12 @@ final class SettingsPage {
         TextView heading = activity.text(title, 13, MainActivity.MUTED, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setPadding(activity.dp(4), 0, 0, 0);
-        activity.add(page, heading, 16);
+        activity.add(page, heading, 12);
         LinearLayout body = activity.column();
         body.setPadding(0, 0, 0, 0);
         body.setBackground(activity.panel());
         body.setClipToOutline(true);
-        activity.add(page, body, 8);
+        activity.add(page, body, 6);
         return body;
     }
 
@@ -410,8 +410,8 @@ final class SettingsPage {
 
     private LinearLayout buildRow(LinearLayout parent, String title, TextValue value, RowAction action, boolean showDivider) {
         LinearLayout row = new LinearLayout(activity);
-        row.setMinimumHeight(activity.dp(54));
-        row.setPadding(activity.dp(16), activity.dp(8), activity.dp(14), activity.dp(8));
+        row.setMinimumHeight(activity.dp(48));
+        row.setPadding(activity.dp(16), activity.dp(6), activity.dp(14), activity.dp(6));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = activity.text(title, 15, MainActivity.TEXT, false);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
