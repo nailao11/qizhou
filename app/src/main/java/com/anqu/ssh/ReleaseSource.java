@@ -71,8 +71,10 @@ final class ReleaseSource {
     }
 
     Release latest(String installed, long now) throws Exception {
+        Release first = null;
         try {
-            return manifest(network.get(MANIFEST, false));
+            first = manifest(network.get(MANIFEST, false));
+            if (ReleaseUpdates.isNewer(first.tag, installed)) return first;
         } catch (Exception unavailable) {
             if (Thread.currentThread().isInterrupted()) throw unavailable;
         }
@@ -83,24 +85,33 @@ final class ReleaseSource {
                 if (reply.code == 403 || reply.code == 429) {
                     apiAfter = Math.min(now + 3600000L, Math.max(now + 60000L, reply.retryAt));
                 }
-                return api(reply);
+                Release candidate = api(reply);
+                if (ReleaseUpdates.isNewer(candidate.tag, installed)) return candidate;
+                if (first == null || ReleaseUpdates.isNewer(candidate.tag, first.tag.substring(1))) first = candidate;
             } catch (Exception unavailable) {
                 failure = unavailable;
             }
         }
+        boolean foundNewer = false;
         try {
             Reply page = network.get(LATEST, false);
             if (page.code < 300 || page.code >= 400 || !page.location.startsWith(TAG))
                 throw new IOException("HTTP " + page.code);
             String tag = valid(page.location.substring(TAG.length()));
-            if (!ReleaseUpdates.isNewer(tag, installed)) return new Release(tag, 0, "");
+            if (!ReleaseUpdates.isNewer(tag, installed)) {
+                if (first != null && !ReleaseUpdates.isNewer(tag, first.tag.substring(1))) return first;
+                return new Release(tag, 0, "");
+            }
+            foundNewer = true;
             String apk = BASE + "download/" + tag + "/qizhou-" + tag + ".apk";
             Reply file = network.get(apk, true);
             if (file.code != 200 || file.bytes <= 0 || file.bytes > MAX
                 || network.get(apk + ".sha256", true).code != 200) throw new IOException("Missing APK");
             return new Release(tag, file.bytes, "");
         } catch (IOException unavailable) {
-            if ("Missing APK".equals(unavailable.getMessage()) || failure == null) throw unavailable;
+            if (foundNewer) throw unavailable;
+            if (first != null) return first;
+            if (failure == null) throw unavailable;
             if (failure instanceof IOException io) throw io;
             throw new IOException("Invalid release response", failure);
         }
@@ -110,7 +121,8 @@ final class ReleaseSource {
         private final long deadline = System.nanoTime() + 18000000000L;
 
         @Override public Reply get(String url, boolean head) throws IOException {
-            URL endpoint = new URL(url);
+            URL endpoint = new URL(url.equals(MANIFEST) || url.equals(LATEST)
+                ? url + "?check=" + System.currentTimeMillis() : url);
             for (int hop = 0; hop < 5; hop++) {
                 String host = endpoint.getHost().toLowerCase(Locale.ROOT);
                 if (!"https".equals(endpoint.getProtocol()) || !(host.equals("github.com") ||

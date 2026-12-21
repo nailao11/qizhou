@@ -55,5 +55,44 @@ public class ReleaseSourceTest {
             + "{\"state\":\"uploaded\",\"name\":\"qizhou-v0.8.2.apk.sha256\"}]}";
         ReleaseSource source = new ReleaseSource((url, head) -> url.equals(ReleaseSource.API) ? reply(200, api) : reply(404, ""), 0);
         assertEquals(123, source.latest("0.8.1", 0).length());
+        assertEquals("v0.8.2", source.latest("0.8.2", 0).tag());
+    }
+
+    private static ReleaseSource.Reply oldManifest() {
+        return reply(200, "{\"tag\":\"v0.9.0\",\"apk\":\"qizhou-v0.9.0.apk\",\"size\":1024,\"sha256\":\""
+            + "0".repeat(64) + "\"}");
+    }
+
+    @Test public void staleManifestDoesNotHidePatchRelease() throws Exception {
+        ReleaseSource source = new ReleaseSource((url, head) -> {
+            if (url.equals(ReleaseSource.MANIFEST)) return oldManifest();
+            if (url.equals(ReleaseSource.API)) return reply(200, "{\"tag_name\":\"v0.9.1\",\"assets\":["
+                + "{\"state\":\"uploaded\",\"name\":\"qizhou-v0.9.1.apk\",\"size\":123},"
+                + "{\"state\":\"uploaded\",\"name\":\"qizhou-v0.9.1.apk.sha256\"}]}");
+            throw new AssertionError(url);
+        }, 0);
+        assertEquals("v0.9.1", source.latest("0.9.0", 0).tag());
+    }
+
+    @Test public void staleManifestDuringCooldownUsesReleasePage() throws Exception {
+        ReleaseSource source = new ReleaseSource((url, head) -> {
+            if (url.equals(ReleaseSource.MANIFEST)) return oldManifest();
+            if (url.equals(ReleaseSource.LATEST))
+                return new ReleaseSource.Reply(302, "", ReleaseSource.TAG + "v0.9.1", 0, 0);
+            assertTrue(head);
+            return new ReleaseSource.Reply(200, "", "", 123, 0);
+        }, 5000);
+        assertEquals("v0.9.1", source.latest("0.9.0", 0).tag());
+    }
+
+    @Test public void validManifestIsEnoughWhenOtherSourcesFail() throws Exception {
+        ReleaseSource source = new ReleaseSource((url, head) ->
+            url.equals(ReleaseSource.MANIFEST) ? oldManifest() : reply(503, ""), 0);
+        assertEquals("v0.9.0", source.latest("0.9.0", 0).tag());
+    }
+
+    @Test public void allSourcesUnavailableIsNotCurrent() {
+        ReleaseSource source = new ReleaseSource((url, head) -> reply(503, ""), 0);
+        assertThrows(IOException.class, () -> source.latest("0.9.0", 0));
     }
 }

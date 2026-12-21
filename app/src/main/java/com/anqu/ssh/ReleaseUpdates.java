@@ -35,7 +35,7 @@ final class ReleaseUpdates {
         android.widget.TextView view = label.get();
         if (view == null) return;
         view.setText(message);
-        view.setTextColor(message.equals("重试") ? MainActivity.DANGER : MainActivity.ACCENT);
+        view.setTextColor(message.equals("检查失败") ? MainActivity.DANGER : MainActivity.ACCENT);
     }
 
     void showPending() {
@@ -87,7 +87,7 @@ final class ReleaseUpdates {
                     prefs.edit().putLong("checked", now).apply();
                     if (newer && (feedback || (prefs.getBoolean("auto", true) && !tag.equals(prefs.getString("ignored", ""))))) {
                         direct = feedback && activity.canShowManualUpdate();
-                        if (feedback) report("发现新版本 " + tag);
+                        if (feedback) report("发现新版本");
                         pending = () -> {
                             QizhouDialog dialog = new QizhouDialog(activity, "栖舟 " + tag + " 可更新")
                             .message((length > 0 ? String.format(java.util.Locale.ROOT, "%.1f MB\n\n", length / 1048576.0) : "")
@@ -108,22 +108,7 @@ final class ReleaseUpdates {
                 activity.runOnUiThread(() -> {
                     boolean feedback = finish();
                     if (activity.isDestroyed() || (feedback && (abandoned || !activity.canShowManualUpdate()))) return;
-                    String reason = error instanceof java.net.UnknownHostException ? "无法解析 GitHub 地址"
-                        : error instanceof java.net.ConnectException ? "无法连接 GitHub"
-                        : error instanceof javax.net.ssl.SSLException ? "安全连接失败"
-                        : error instanceof IllegalArgumentException ? "发布版本号格式异常"
-                        : "HTTP 403".equals(error.getMessage()) ? "GitHub 拒绝了请求"
-                        : "HTTP 429".equals(error.getMessage()) ? "GitHub 请求受限"
-                        : error instanceof java.net.SocketTimeoutException
-                        ? "连接超时" : "Missing APK".equals(error.getMessage())
-                        ? "新版安装包尚未就绪" : "暂时无法获取版本信息";
-                    if (feedback) report("重试");
-                    if (feedback && activity.canShowManualUpdate()) {
-                        new QizhouDialog(activity, reason)
-                            .message("可以稍后重试，或在浏览器中查看 GitHub 正式发布记录。")
-                            .action("关闭", false, null)
-                            .action("查看发布页", true, () -> open(null)).show();
-                    }
+                    if (feedback) report("检查失败");
                 });
             }
         }, "qizhou-release-check").start();
@@ -152,7 +137,7 @@ final class ReleaseUpdates {
 
     private void open(String tag) {
         try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(tag == null ? "https://github.com/nailao11/qizhou/releases" : RELEASES + tag)));
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES + tag)));
         } catch (ActivityNotFoundException missing) {
             toast("请用浏览器打开栖舟的 GitHub 发布页");
         }
