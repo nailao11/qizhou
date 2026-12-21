@@ -193,7 +193,10 @@ with socket.socket() as listener:
         tap("会话管理", inspect=True)
         assert b"mInputShown=true" not in adb("shell", "dumpsys", "input_method")
         adb("shell", "input", "keyevent", "4")
-    tap("Local的详情", inspect=True)
+    listing = tap("Local的详情", inspect=True)
+    card = next(n for n in listing.iter("node") if n.get("content-desc") == "Local的详情")
+    bounds = list(map(int, re.findall(r"\d+", card.get("bounds"))))
+    assert bounds[3] - bounds[1] < bounds[2] - bounds[0], bounds
     Path("screenshots/servers.png").write_bytes(adb("exec-out", "screencap", "-p"))
     tap("Local的详情")
     tap("管理服务器", inspect=True)
