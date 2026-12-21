@@ -5,7 +5,6 @@ import android.text.SpannableString;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -41,22 +40,22 @@ final class HistorySearch {
         lines = state.snapshot();
         LinearLayout box = a.column();
         EditText input = a.field(box, "搜索", "输入关键词", android.text.InputType.TYPE_CLASS_TEXT, "");
-        CheckBox exact = new CheckBox(a);
-        exact.setText("区分大小写");
-        exact.setTextColor(MainActivity.TEXT);
-        exact.setMinimumHeight(a.dp(48));
-        a.add(box, exact, 0);
+        ToggleControl exact = new ToggleControl(a, "区分大小写", null, false, null);
+        exact.compact();
+        a.add(box, exact, 6);
         LinearLayout bar = new LinearLayout(a);
         Button find = a.addTool(bar, "查找", () -> {});
         prev = a.addTool(bar, "上一处", () -> move(-1));
         next = a.addTool(bar, "下一处", () -> move(1));
-        a.add(box, bar, 4);
+        a.add(box, bar, 6);
         counter = a.text("", 13, MainActivity.MUTED, false);
         counter.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
         a.add(box, counter, 8);
         result = a.text("", 13, MainActivity.TEXT, false);
         result.setTypeface(Typeface.MONOSPACE);
         result.setTextIsSelectable(true);
+        result.setPadding(a.dp(12), a.dp(10), a.dp(12), a.dp(10));
+        result.setBackground(a.surface(MainActivity.ELEVATED, MainActivity.BORDER, 12));
         QizhouDialog dialog = new QizhouDialog(a, "历史输出").content(box);
         jump = a.button("定位到终端", false);
         jump.setOnClickListener(v -> {
@@ -86,7 +85,7 @@ final class HistorySearch {
             public void onTextChanged(CharSequence s, int start, int before, int count) { reset.run(); }
             public void afterTextChanged(android.text.Editable value) {}
         });
-        exact.setOnCheckedChangeListener((v, enabled) -> reset.run());
+        exact.setOnChanged(enabled -> reset.run());
         find.setOnClickListener(v -> {
             String term = input.getText().toString();
             boolean sensitive = exact.isChecked();

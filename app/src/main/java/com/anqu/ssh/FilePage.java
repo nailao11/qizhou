@@ -52,15 +52,22 @@ final class FilePage implements AutoCloseable {
     private final MainActivity activity;
     private final ServerProfiles.Credentials credentials;
     private final FileSession session;
-    private final AppPreferences.FileOrder fileOrder;
+    private AppPreferences.FileOrder fileOrder;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final LinearLayout folderBar;
+    private final LinearLayout breadcrumbRow;
+    private final android.widget.HorizontalScrollView breadcrumbScroll;
     private final TextView pathLabel;
     private final TextView status;
     private final TextView empty;
     private final ProgressBar progress;
     private final LinearLayout toolbar;
+    private final Button upButton;
+    private final Button refreshButton;
+    private final Button createButton;
+    private final Button uploadButton;
     private final Button selectionButton;
+    private final Button searchButton;
     private final LinearLayout selectionBar;
     private final TextView selectionCount;
     private final Button selectAll;
@@ -100,13 +107,18 @@ final class FilePage implements AutoCloseable {
         session = new FileSession(profile, credentials, this::verify);
         LinearLayout title = activity.pageHeader(root, "文件管理", activity::leaveFiles);
         LinearLayout navigation = (LinearLayout) title.getChildAt(0);
-        navigation.addView(activity.iconButton(UiIcon.Kind.CLOSE, "退出文件管理", () -> {
+        ImageButton sortBtn = activity.tonalIconButton(UiIcon.Kind.SORT, "排序", this::chooseSort);
+        LinearLayout.LayoutParams sortLp = new LinearLayout.LayoutParams(activity.dp(44), activity.dp(44));
+        sortLp.setMarginEnd(activity.dp(8));
+        navigation.addView(sortBtn, sortLp);
+        navigation.addView(activity.tonalIconButton(UiIcon.Kind.CLOSE, "退出文件管理", () -> {
             if (busy && changing) handleBack(activity::closeFileScreen);
             else activity.closeFileScreen();
-        }), new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
+        }), new LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)));
+
         folderBar = activity.column();
         folderBar.setForeground(activity.feedback(14));
-        folderBar.setPadding(activity.dp(13), activity.dp(9), activity.dp(13), activity.dp(10));
+        folderBar.setPadding(activity.dp(14), activity.dp(10), activity.dp(14), activity.dp(10));
         folderBar.setBackground(activity.panel());
         TextView server = activity.text(profile.title() + " · " +
             (profile.protocol() == ServerProfiles.Protocol.SSH ? "SFTP" : profile.protocol().label),
@@ -114,33 +126,45 @@ final class FilePage implements AutoCloseable {
         server.setSingleLine(true);
         server.setEllipsize(TextUtils.TruncateAt.END);
         activity.add(folderBar, server, 0);
-        pathLabel = activity.text("正在连接", 15, MainActivity.TEXT, true);
+
+        pathLabel = activity.text("正在连接", 14, MainActivity.TEXT, true);
         pathLabel.setSingleLine(true);
         pathLabel.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        breadcrumbScroll = new android.widget.HorizontalScrollView(activity);
+        breadcrumbScroll.setHorizontalScrollBarEnabled(false);
+        breadcrumbScroll.setVisibility(View.GONE);
+        breadcrumbRow = new LinearLayout(activity);
+        breadcrumbRow.setGravity(Gravity.CENTER_VERTICAL);
+        breadcrumbScroll.addView(breadcrumbRow);
+
         folderBar.setOnClickListener(view -> openPath());
         folderBar.setContentDescription("当前目录");
         LinearLayout pathRow = new LinearLayout(activity);
         pathRow.setGravity(Gravity.CENTER_VERTICAL);
-        pathRow.addView(pathLabel, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout pathContainer = activity.column();
+        pathContainer.addView(pathLabel);
+        pathContainer.addView(breadcrumbScroll);
+        pathRow.addView(pathContainer, new LinearLayout.LayoutParams(0, -2, 1));
         TextView jump = activity.text("跳转", 12, MainActivity.ACCENT, true);
-        jump.setPadding(activity.dp(10), 0, 0, 0);
+        jump.setPadding(activity.dp(10), activity.dp(4), activity.dp(4), activity.dp(4));
         pathRow.addView(jump);
-        activity.add(folderBar, pathRow, 3);
-        activity.add(title, folderBar, 12);
+        activity.add(folderBar, pathRow, 4);
+        activity.add(title, folderBar, 10);
 
         toolbar = new LinearLayout(activity);
-        activity.addTool(toolbar, UiIcon.Kind.UP, "上级", () -> {
+        upButton = activity.addTool(toolbar, UiIcon.Kind.UP, "上级", () -> {
             if (path != null && !path.equals("/")) reload(RemoteFiles.parent(path));
         });
-        activity.addTool(toolbar, UiIcon.Kind.REFRESH, "刷新", () -> reload(path));
-        activity.addTool(toolbar, UiIcon.Kind.PLUS, "新建", () -> changeName(null));
-        activity.addTool(toolbar, UiIcon.Kind.UPLOAD, "上传", this::pickUpload);
+        refreshButton = activity.addTool(toolbar, UiIcon.Kind.REFRESH, "刷新", () -> reload(path));
+        createButton = activity.addTool(toolbar, UiIcon.Kind.PLUS, "新建", () -> changeName(null));
+        uploadButton = activity.addTool(toolbar, UiIcon.Kind.UPLOAD, "上传", this::pickUpload);
         selectionButton = activity.addTool(toolbar, UiIcon.Kind.SELECT, "多选", () -> setSelecting(!selecting));
-        activity.addTool(toolbar, UiIcon.Kind.SEARCH, "搜索", this::search);
+        searchButton = activity.addTool(toolbar, UiIcon.Kind.SEARCH, "搜索", this::search);
         android.widget.HorizontalScrollView tools = new android.widget.HorizontalScrollView(activity);
+        tools.setHorizontalScrollBarEnabled(false);
         tools.setFillViewport(true);
-        int toolWidth = Math.max(activity.dp(50), Math.round(28 * activity.getResources().getDisplayMetrics().scaledDensity) + activity.dp(12));
-        toolbar.setMinimumWidth((toolWidth + activity.dp(4)) * toolbar.getChildCount());
+        int toolWidth = Math.max(activity.dp(52), Math.round(28 * activity.getResources().getDisplayMetrics().scaledDensity) + activity.dp(12));
+        toolbar.setMinimumWidth((toolWidth + activity.dp(6)) * toolbar.getChildCount());
         for (int i = 0; i < toolbar.getChildCount(); i++) toolbar.getChildAt(i).getLayoutParams().width = toolWidth;
         tools.addView(toolbar, new android.widget.HorizontalScrollView.LayoutParams(-2, -2));
         activity.add(title, tools, 10);
@@ -149,7 +173,7 @@ final class FilePage implements AutoCloseable {
         progress.setIndeterminate(true);
         progress.setVisibility(View.GONE);
         LinearLayout.LayoutParams progressPlace = new LinearLayout.LayoutParams(-1, activity.dp(4));
-        progressPlace.topMargin = activity.dp(5);
+        progressPlace.topMargin = activity.dp(6);
         title.addView(progress, progressPlace);
         status = activity.text("", 13, MainActivity.MUTED, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -159,9 +183,9 @@ final class FilePage implements AutoCloseable {
         rows = new ListView(activity);
         rows.setSelector(android.R.color.transparent);
         rows.setDivider(null);
-        rows.setDividerHeight(activity.dp(5));
+        rows.setDividerHeight(activity.dp(6));
         rows.setClipToPadding(false);
-        rows.setPadding(activity.dp(14), activity.dp(3), activity.dp(14), activity.dp(10));
+        rows.setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(12));
         root.addView(rows, new LinearLayout.LayoutParams(-1, 0, 1));
         rows.setAdapter(adapter);
         empty = activity.text("", 15, MainActivity.MUTED, false);
@@ -170,7 +194,7 @@ final class FilePage implements AutoCloseable {
         rows.setEmptyView(empty);
 
         selectionBar = activity.column();
-        selectionBar.setPadding(activity.dp(16), activity.dp(9), activity.dp(16), activity.dp(11));
+        selectionBar.setPadding(activity.dp(16), dp(10), activity.dp(16), activity.dp(12));
         selectionBar.setBackgroundColor(MainActivity.PANEL);
         selectionCount = activity.text("", 13, MainActivity.ACCENT, true);
         activity.add(selectionBar, selectionCount, 0);
@@ -180,10 +204,26 @@ final class FilePage implements AutoCloseable {
         batchDelete = activity.addTool(buttons, "删除", () -> delete(selection()));
         batchDelete.setTextColor(new android.content.res.ColorStateList(
             new int[][]{{-android.R.attr.state_enabled}, {}}, new int[]{MainActivity.MUTED, MainActivity.DANGER}));
-        activity.add(selectionBar, buttons, 4);
+        activity.add(selectionBar, buttons, 6);
         root.addView(selectionBar);
         selectionBar.setVisibility(View.GONE);
         reload(startPath);
+    }
+
+    private int dp(int v) { return activity.dp(v); }
+
+    private void chooseSort() {
+        if (busy || path == null) return;
+        QizhouDialog dialog = new QizhouDialog(activity, "文件排序");
+        for (AppPreferences.FileOrder order : AppPreferences.FileOrder.values()) {
+            dialog.option(order.label, order == fileOrder ? UiIcon.Kind.CHECK : null, () -> {
+                if (fileOrder == order) return;
+                fileOrder = order;
+                preferences.fileOrder(order);
+                reload(path);
+            });
+        }
+        dialog.action("取消", false, null).show();
     }
 
     void onFilePicked(int request, Intent data) {
@@ -331,6 +371,41 @@ final class FilePage implements AutoCloseable {
         if (different) rows.setSelection(0);
     }
 
+    private void renderBreadcrumbs() {
+        breadcrumbRow.removeAllViews();
+        if (path == null || !query.isEmpty()) {
+            breadcrumbScroll.setVisibility(View.GONE);
+            pathLabel.setVisibility(View.VISIBLE);
+            return;
+        }
+        breadcrumbScroll.setVisibility(View.VISIBLE);
+        pathLabel.setVisibility(View.GONE);
+        String[] parts = "/".equals(path) ? new String[0] : path.substring(1).split("/");
+        StringBuilder accum = new StringBuilder();
+        for (int i = -1; i < parts.length; i++) {
+            if (i >= 0) {
+                accum.append('/').append(parts[i]);
+                ImageView sep = new ImageView(activity);
+                sep.setImageDrawable(new UiIcon(UiIcon.Kind.CHEVRON_RIGHT, MainActivity.MUTED));
+                LinearLayout.LayoutParams sepLp = new LinearLayout.LayoutParams(dp(14), dp(14));
+                sepLp.setMargins(dp(2), 0, dp(2), 0);
+                breadcrumbRow.addView(sep, sepLp);
+            }
+            String segmentTarget = i < 0 ? "/" : accum.toString();
+            String label = i < 0 ? "/" : parts[i];
+            boolean current = i == parts.length - 1;
+            TextView crumb = activity.text(label, 13, current ? MainActivity.TEXT : MainActivity.MUTED, current);
+            crumb.setPadding(dp(7), dp(3), dp(7), dp(3));
+            crumb.setBackground(activity.surface(current ? MainActivity.ELEVATED : android.graphics.Color.TRANSPARENT, 0, 8));
+            crumb.setForeground(activity.feedback(8));
+            if (!current) crumb.setOnClickListener(v -> {
+                if (!busy) reload(segmentTarget);
+            });
+            breadcrumbRow.addView(crumb);
+        }
+        breadcrumbScroll.post(() -> breadcrumbScroll.fullScroll(View.FOCUS_RIGHT));
+    }
+
     private void filter() {
         entries = new ArrayList<>();
         boolean hide = preferences.enabled("hide_dot");
@@ -340,6 +415,7 @@ final class FilePage implements AutoCloseable {
             if (item.name().toLowerCase(Locale.ROOT).contains(needle)) entries.add(item);
         }
         pathLabel.setText(query.isEmpty() ? path : query + "  ·  " + entries.size() + " 项");
+        renderBreadcrumbs();
         empty.setText(!query.isEmpty() ? "未找到匹配项目" : contents.isEmpty() ? "此文件夹为空" : "隐藏文件已过滤");
     }
 
@@ -371,6 +447,18 @@ final class FilePage implements AutoCloseable {
         };
     }
 
+    private static int fileTint(UiIcon.Kind kind) {
+        boolean light = MainActivity.PANEL == android.graphics.Color.WHITE;
+        return switch (kind) {
+            case FOLDER -> MainActivity.ACCENT;
+            case CODE -> MainActivity.SUCCESS;
+            case ARCHIVE -> light ? 0xff9a5800 : 0xffffba72;
+            case IMAGE -> light ? 0xff7441be : 0xffc5abff;
+            case LINK -> light ? 0xff006f76 : 0xff6edbdf;
+            default -> MainActivity.MUTED;
+        };
+    }
+
     private final class FolderAdapter extends BaseAdapter {
         @Override public int getCount() { return entries.size(); }
         @Override public RemoteFiles.Entry getItem(int index) { return entries.get(index); }
@@ -392,13 +480,13 @@ final class FilePage implements AutoCloseable {
             super(activity);
             setGravity(Gravity.CENTER_VERTICAL);
             setForeground(activity.feedback(MainActivity.CARD));
-            setPadding(activity.dp(9), activity.dp(7), activity.dp(6), activity.dp(7));
-            setMinimumHeight(activity.dp(60));
+            setPadding(activity.dp(10), activity.dp(9), activity.dp(6), activity.dp(9));
+            setMinimumHeight(activity.dp(62));
             fileIcon = new ImageView(activity);
             fileIcon.setPadding(activity.dp(10), activity.dp(10), activity.dp(10), activity.dp(10));
             fileIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             LinearLayout.LayoutParams iconPlace = new LinearLayout.LayoutParams(activity.dp(40), activity.dp(40));
-            iconPlace.rightMargin = activity.dp(10);
+            iconPlace.rightMargin = activity.dp(12);
             addView(fileIcon, iconPlace);
             LinearLayout labels = activity.column();
             addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
@@ -410,15 +498,16 @@ final class FilePage implements AutoCloseable {
             activity.add(labels, detail, 2);
             menu = activity.iconButton(UiIcon.Kind.MORE, "操作", null);
             menu.setFocusable(false);
-            addView(menu, new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
+            addView(menu, new LinearLayout.LayoutParams(activity.dp(44), activity.dp(44)));
         }
 
         void bind(RemoteFiles.Entry item) {
             boolean checked = selected.containsKey(item.name());
             UiIcon.Kind kind = checked ? UiIcon.Kind.CHECK : item.directory() ? UiIcon.Kind.FOLDER
                 : item.link() ? UiIcon.Kind.LINK : fileType(item.name());
-            fileIcon.setImageDrawable(new UiIcon(kind, checked ? MainActivity.BG : MainActivity.ACCENT));
-            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.tone(MainActivity.ACCENT), 0, MainActivity.CONTROL));
+            int tint = checked ? MainActivity.ACCENT : fileTint(kind);
+            fileIcon.setImageDrawable(new UiIcon(kind, checked ? MainActivity.BG : tint));
+            fileIcon.setBackground(activity.surface(checked ? MainActivity.ACCENT : MainActivity.tone(tint), 0, MainActivity.CONTROL));
             setBackground(activity.surface(checked ? MainActivity.tone(MainActivity.ACCENT) : MainActivity.PANEL,
                 checked ? MainActivity.ACCENT : MainActivity.BORDER, MainActivity.CARD));
             name.setText(item.name());
@@ -464,7 +553,7 @@ final class FilePage implements AutoCloseable {
     }
 
     private void updateSelection() {
-        toolbar.getChildAt(5).setEnabled(!selecting && !busy && path != null);
+        searchButton.setEnabled(!selecting && !busy && path != null);
         selectionBar.setVisibility(selecting ? View.VISIBLE : View.GONE);
         selectionButton.setSelected(selecting);
         selectionButton.setText(selecting ? "完成" : "多选");
@@ -671,12 +760,13 @@ final class FilePage implements AutoCloseable {
     }
 
     private void updateControls() {
-        for (int i = 0; i < toolbar.getChildCount(); i++) {
-            boolean usable = !busy && (i == 1 || path != null) && (i != 0 || !"/".equals(path));
-            if (i == 5) usable &= !selecting;
-            if (i == 4) usable &= selecting || !entries.isEmpty();
-            toolbar.getChildAt(i).setEnabled(usable);
-        }
+        boolean ready = !busy && path != null;
+        upButton.setEnabled(ready && !"/".equals(path));
+        refreshButton.setEnabled(!busy);
+        createButton.setEnabled(ready);
+        uploadButton.setEnabled(ready);
+        selectionButton.setEnabled(ready && (selecting || !entries.isEmpty()));
+        searchButton.setEnabled(ready && !selecting);
         if (!busy) progress.setIndeterminate(true);
         progress.setVisibility(busy ? View.VISIBLE : View.GONE);
         updateSelection();

@@ -18,16 +18,34 @@ final class TerminalState {
         reset();
     }
 
-    static final String[] NAMES = {"深海", "夜幕", "纯黑"};
-    static final int[] PAPER = {BACKGROUND, 0xff1a1b26, 0xff000000};
-    static final int[] INK = {0xffdbebe2, 0xffc0caf5, 0xffeeeeee};
+    static final String[] NAMES = {"深海", "夜幕", "纯黑", "北境", "暖墨", "晴昼"};
+    static final int[] PAPER = {BACKGROUND, 0xff161822, 0xff000000, 0xff242933, 0xff1b1826, 0xfff8f9fc};
+    static final int[] INK = {0xffdbebe2, 0xffc8d3f5, 0xffeeeeee, 0xffeceff4, 0xffcdd6f4, 0xff242933};
+    static final int[] CURSORS = {0xff8be2c0, 0xffbb9af7, 0xff82dafa, 0xff88c0d0, 0xfff5c2e7, 0xff2458cf};
+    static final int[][] ANSI = {
+        {0xff142222, 0xffe06c75, 0xff7fd4a8, 0xffe5c07b, 0xff6cb6ff, 0xffc694ff, 0xff6edbdf, 0xffd0e0da,
+         0xff546e6c, 0xfff0858d, 0xff9ae6be, 0xfff2d295, 0xff8cc8ff, 0xffd8b4ff, 0xff92ebee, 0xfff2faf6},
+        {0xff1f2335, 0xfff7768e, 0xff9ece6a, 0xffe0af68, 0xff7aa2f7, 0xffbb9af7, 0xff7dcfff, 0xffc0caf5,
+         0xff565f89, 0xffff899d, 0xffb9f27c, 0xffffc777, 0xff9ab8ff, 0xffd2b8ff, 0xffa4e3ff, 0xffe6ecff},
+        {0xff161616, 0xffff6b73, 0xff73e09b, 0xffffcf6e, 0xff70b5ff, 0xffc79aff, 0xff6ae3ea, 0xffdedede,
+         0xff666666, 0xffff8f95, 0xff96f0b8, 0xffffde94, 0xff94c9ff, 0xffdcbaff, 0xff95eff4, 0xffffffff},
+        {0xff3b4252, 0xffbf616a, 0xffa3be8c, 0xffebcb8b, 0xff81a1c1, 0xffb48ead, 0xff88c0d0, 0xffe5e9f0,
+         0xff5e6779, 0xffd0767f, 0xffb5d19e, 0xfff5d89e, 0xff95b6d6, 0xffc7a2c0, 0xff9ad1e0, 0xffeceff4},
+        {0xff2a2638, 0xfff38ba8, 0xffa6e3a1, 0xfff9e2af, 0xff89b4fa, 0xffcba6f7, 0xff94e2d5, 0xffbac2de,
+         0xff6c7086, 0xfff7a4bb, 0xffbdf0b9, 0xfffcebc4, 0xffa6c8ff, 0xffdcbeff, 0xffaff0e5, 0xffe6ebf8},
+        {0xff2e3440, 0xffc4334b, 0xff1c7c54, 0xff9b5d00, 0xff1e5cc8, 0xff7c3aed, 0xff0d7a82, 0xff4b5565,
+         0xff687487, 0xffdc4860, 0xff279466, 0xffb86f04, 0xff3371de, 0xff9152f8, 0xff16929b, 0xff161b22}
+    };
     private int scheme;
 
     void colors(int index) {
-        scheme = index;
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = PAPER[index];
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = INK[index];
-        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = index == 1 ? 0xffbb9af7 : 0xff94e6be;
+        scheme = Math.max(0, Math.min(NAMES.length - 1, index));
+        emulator.mColors.reset();
+        int[] palette = ANSI[scheme];
+        System.arraycopy(palette, 0, emulator.mColors.mCurrentColors, 0, palette.length);
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_BACKGROUND] = PAPER[scheme];
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_FOREGROUND] = INK[scheme];
+        emulator.mColors.mCurrentColors[TextStyle.COLOR_INDEX_CURSOR] = CURSORS[scheme];
     }
 
     String[] snapshot() {
