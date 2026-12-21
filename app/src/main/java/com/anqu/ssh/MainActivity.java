@@ -933,7 +933,8 @@ public final class MainActivity extends Activity {
 
         LinearLayout interval = new LinearLayout(this);
         interval.setGravity(Gravity.CENTER_VERTICAL);
-        interval.addView(text("SSH 心跳间隔", 14, TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView intervalTitle = text("SSH 心跳间隔", 14, TEXT, false);
+        interval.addView(intervalTitle, new LinearLayout.LayoutParams(0, -2, 1));
         String[] labels = new String[HEARTBEATS.length];
         for (int i = 0; i < labels.length; i++) labels[i] = HEARTBEATS[i] + " 秒";
         heartbeat = selector(labels);
@@ -943,6 +944,13 @@ public final class MainActivity extends Activity {
             if (HEARTBEATS[i] == currentHeartbeat) heartbeat.setSelection(i);
         }
         interval.addView(heartbeat, new LinearLayout.LayoutParams(-2, -2));
+        if (getResources().getConfiguration().fontScale >= 1.2f
+                && getResources().getConfiguration().screenWidthDp < 420) {
+            interval.setOrientation(LinearLayout.VERTICAL);
+            intervalTitle.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+            intervalTitle.setPadding(0, dp(6), 0, dp(6));
+            heartbeat.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        }
         add(sshOptions, interval, 0);
 
         Button save = button("保存服务器", false);
@@ -1390,7 +1398,7 @@ public final class MainActivity extends Activity {
 
     private void applySystemBars() {
         boolean light = PANEL == android.graphics.Color.WHITE;
-        if (Build.VERSION.SDK_INT >= 30) {
+        if (Build.VERSION.SDK_INT >= 31) {
             android.view.WindowInsetsController controller = getWindow().getDecorView().getWindowInsetsController();
             if (controller != null) {
                 int mask = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
