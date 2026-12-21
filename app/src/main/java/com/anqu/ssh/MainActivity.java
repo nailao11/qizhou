@@ -919,7 +919,7 @@ public final class MainActivity extends Activity {
         });
         add(card, keyButton, 8);
         updateKeyLabel();
-        remember = formCheck("在此手机上加密保存登录凭据");
+        remember = formCheck("本机加密保存凭据");
         remember.setChecked(profile == null ? preferences.rememberDefault() : profile.remember());
         add(card, remember, 8);
 
@@ -927,7 +927,8 @@ public final class MainActivity extends Activity {
         sshOptions.setPadding(dp(13), dp(5), dp(13), dp(8));
         sshOptions.setBackground(panel());
         add(page, sshOptions, 10);
-        tmux = formCheck("断线后恢复终端（服务器需已有 tmux）");
+        tmux = formCheck("断线恢复（需 tmux）");
+        tmux.setContentDescription("断线后恢复终端，服务器需安装 tmux");
         tmux.setChecked(profile != null && profile.restore());
         sshOptions.addView(tmux);
 
