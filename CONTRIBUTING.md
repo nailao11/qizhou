@@ -11,7 +11,7 @@
 ./gradlew testReleaseUnitTest lintRelease assembleRelease
 ```
 
-Android 工作流在 API 30 模拟器上执行界面检查，截图归档为 `qizhou-screenshots`。
+Android 工作流在 API 30 和 36 模拟器上执行界面检查，截图分别归档为 `qizhou-screenshots-30` 和 `qizhou-screenshots-36`。
 
 ## 发布
 

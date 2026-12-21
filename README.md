@@ -1,38 +1,32 @@
 # 栖舟
 
-Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统版本为 Android 8.0。
+栖舟是一款 Android SSH 客户端，支持同时连接多台服务器，也可以通过 SFTP、FTP 和 FTPS 管理远程文件。适用于 Android 8.0 及以上版本。
 
-[下载正式版](https://github.com/nailao11/qizhou/releases/latest) · [更新记录](CHANGELOG.md) · [问题跟踪](https://github.com/nailao11/qizhou/issues)
+[下载正式版](https://github.com/nailao11/qizhou/releases/latest) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/nailao11/qizhou/issues)
 
-| 服务器 | 服务器详情 | 连接配置 |
+## 快速开始
+
+1. 在「服务器」页点右上角的加号，填写主机地址、端口和用户名，选择密码或私钥登录。
+2. 点「保存并连接」。首次连接时，先向服务器管理员核对主机指纹，再确认信任。
+3. 从终端返回首页后，连接仍会保留。点「继续会话」回到上次使用的终端，或在「会话」页切换连接。
+
+| 服务器 | 会话 | 服务器详情 |
 | --- | --- | --- |
-| ![服务器列表](docs/screenshots/servers.png) | ![服务器详情](docs/screenshots/detail.png) | ![连接配置](docs/screenshots/server.png) |
+| ![服务器首页](docs/screenshots/servers.png) | ![会话列表](docs/screenshots/session-list.png) | ![服务器详情](docs/screenshots/detail.png) |
 
-| 应用设置 | 终端设置 | 关于栖舟 |
+| SSH 终端 | 文件管理 | 设置 |
 | --- | --- | --- |
-| ![应用设置](docs/screenshots/settings.png) | ![终端设置](docs/screenshots/terminal-preview.png) | ![关于栖舟](docs/screenshots/about.png) |
+| ![SSH 终端](docs/screenshots/terminal.png) | ![SFTP 目录](docs/screenshots/files.png) | ![应用设置](docs/screenshots/settings.png) |
 
-| SSH 终端 | 会话管理 | 安全与数据 |
-| --- | --- | --- |
-| ![SSH 终端](docs/screenshots/terminal.png) | ![会话管理](docs/screenshots/sessions.png) | ![安全与数据](docs/screenshots/security.png) |
+## 日常使用
 
-| SFTP 文件管理 | 终端字号 | 松青主题 |
-| --- | --- | --- |
-| ![SFTP 目录](docs/screenshots/files.png) | ![终端字号](docs/screenshots/font-size.png) | ![松青主题](docs/screenshots/theme.png) |
+- **服务器**　点卡片查看详情，长按打开管理菜单。点星标可将常用服务器置顶。搜索支持名称、分组、地址和用户名。
+- **会话**　点已连接的会话进入终端。服务运行期间会保留最近断开的连接记录，点「重连」即可重新登录。需要恢复远程工作环境时，可在连接配置中启用 tmux。
+- **终端**　支持双指调整字号、搜索历史输出和发送组合键。隐藏标题栏后，按系统返回键即可恢复。要向远端发送 Esc，请使用快捷键栏或外接键盘。
+- **文件**　支持目录内搜索、排序、显示隐藏文件和批量传输。返回键会依次退出多选、清除搜索、返回上级目录。
+- **外观**　在「设置 → 界面主题」中选择主题和强调色，也可以关闭双列卡片。屏幕较窄或系统字号较大时，首页自动改用单列。终端配色和字号可以单独设置。
 
-| 云白主题 | 断开确认 | 终端配色 |
-| --- | --- | --- |
-| ![云白主题](docs/screenshots/light.png) | ![断开确认](docs/screenshots/disconnect.png) | ![终端配色](docs/screenshots/palette.png) |
-
-## 功能
-
-- **服务器**　服务器详情、配置复制、分组检索、收藏置顶、密码与私钥认证、凭据加密存储。
-- **终端**　多会话 SSH、会话命名、双指缩放、历史搜索与定位、中文输入、组合键、剪贴板、后台连接及 tmux 会话恢复。
-- **文件**　逐级返回、目录搜索、隐藏文件过滤、排序、批量传输及进度显示。
-- **外观**　石墨蓝、松青、纯黑、云白或跟随系统。终端配色与字号独立设置。
-- **安全与数据**　管理受信任的主机指纹，支持屏幕保护和连接配置迁移。
-
-## 连接
+## 连接协议
 
 | 协议 | 默认端口 | 用途 |
 | --- | ---: | --- |
@@ -44,19 +38,15 @@ Android SSH 客户端，支持 SFTP、FTP 和 FTPS 文件传输。最低系统�
 
 SSH 和 SFTP 首次连接时需核对主机指纹。FTPS 校验服务器证书及主机名。FTP 不加密凭据和文件内容。
 
-## 会话与配置
-
-隐藏标题栏时，使用系统返回或点按工具栏的「显示标题栏」即可恢复。返回首页会保留连接，断开操作仅结束当前会话。需要向远端发送 Esc 时使用终端快捷键或外接键盘。未启用 tmux 恢复的 SSH 连接可在会话管理中打开同一服务器的第二个会话。
-
-文件管理按返回键依次退出多选、清除搜索并返回上级目录。右上角可直接退出文件管理。
+## 迁移配置
 
 「安全与数据」导出的 JSON 包含服务器地址、用户名、分组、收藏和连接参数。文件为明文，不包含密码、私钥或主机指纹。单个文件上限为 500 条、1 MiB。导入前可查看新增、重复与无效记录数量。重复项支持跳过、保留副本或更新连接参数，新增连接需要重新认证。
 
 ## 安装与更新
 
-GitHub Releases 提供正式版 APK、SHA-256 校验文件和 `qizhou-update.json`。应用优先读取版本清单，清单不可用时查询 GitHub API，再通过正式发布页核对版本。覆盖安装要求签名一致。启动检查仅在发现可安装的新版本时提醒，成功检查的间隔为 24 小时。手动检查位于「应用设置 → 关于栖舟」。
+从 [GitHub Releases](https://github.com/nailao11/qizhou/releases/latest) 下载 APK。已安装正式版的用户可在「设置 → 关于栖舟 → 检查更新」手动检查。开启启动检查后，两次成功检查至少间隔 24 小时，手动检查不受此限制。
 
-应用内下载完成后核对 SHA-256、包名、版本和签名。安装由 Android 系统确认，也可从 GitHub Releases 手动下载。
+应用通过 GitHub Releases 获取版本信息，下载完成后校验 SHA-256、包名、版本和签名。安装会中断当前连接，建议先保存工作。GitHub Actions 里的调试包使用不同的签名，无法直接覆盖正式版。
 
 ## 构建
 

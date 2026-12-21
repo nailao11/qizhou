@@ -648,7 +648,7 @@ public final class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setBaselineAligned(false);
             for (int k=0;k<2;k++) {
-                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,-1,1);
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1);
                 if (k>0) size.setMarginStart(dp(10));
                 row.addView(i+k<items.size()?tile(items.get(i+k)):new View(this),size);
             }
