@@ -34,6 +34,7 @@ final class TerminalView extends View {
     private boolean ctrl;
     private boolean alt;
     private Runnable modifiersChanged;
+    private Runnable scrollChanged;
     private float scrollRemainder;
     private final android.view.ScaleGestureDetector zoom;
     private float font;
@@ -97,6 +98,7 @@ final class TerminalView extends View {
                     state.scroll(rows);
                     scrollRemainder -= rows;
                     invalidate();
+                    if (scrollChanged != null) scrollChanged.run();
                 }
                 return true;
             }
@@ -188,6 +190,8 @@ final class TerminalView extends View {
 
     void onModifiersChanged(Runnable listener) { modifiersChanged = listener; }
 
+    void onScrollChanged(Runnable listener) { scrollChanged = listener; }
+
     void toggleCtrl() {
         ctrl = !ctrl;
         if (modifiersChanged != null) modifiersChanged.run();
@@ -219,6 +223,7 @@ final class TerminalView extends View {
         state.bottom();
         state.emulator().paste(text);
         invalidate();
+        if (scrollChanged != null) scrollChanged.run();
     }
 
     void specialKey(int code) { sendKey(code, null); }
@@ -265,7 +270,7 @@ final class TerminalView extends View {
         return character;
     }
 
-    private void sendText(String text) {
+    void sendText(String text) {
         if (text.isEmpty()) return;
         if (ctrl) {
             int first = text.codePointAt(0);
@@ -281,6 +286,7 @@ final class TerminalView extends View {
         state.bottom();
         service.send(text.getBytes(StandardCharsets.UTF_8));
         invalidate();
+        if (scrollChanged != null) scrollChanged.run();
     }
 
     @Override public boolean onCheckIsTextEditor() { return true; }

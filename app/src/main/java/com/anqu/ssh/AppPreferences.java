@@ -30,7 +30,7 @@ final class AppPreferences {
 
     boolean enabled(String key) { return values.getBoolean(key, false); }
     void enable(String key, boolean enabled) { values.edit().putBoolean(key, enabled).apply(); }
-    int scheme() { return Math.max(0, Math.min(2, values.getInt("scheme", 0))); }
+    int scheme() { return Math.max(0, Math.min(TerminalState.NAMES.length - 1, values.getInt("scheme", 0))); }
     void scheme(int index) { values.edit().putInt("scheme", index).apply(); }
 
     boolean shortcutBar() { return values.getBoolean("shortcut_bar", true); }

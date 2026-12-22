@@ -29,10 +29,8 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -60,14 +58,16 @@ public final class MainActivity extends Activity {
     private static final int KEY_PICKER = 101;
     private static final int NOTIFICATION_PERMISSION = 102;
     private static final int MAX_KEY_BYTES = 131_072;
-    static int BG = 0xff0d1015;
-    static int PANEL = 0xff171c24;
-    static int BORDER = 0xff293340;
-    static int TEXT = 0xffedf3fa;
-    static int MUTED = 0xff9faec0;
+    static int BG = 0xff0b0f16;
+    static int PANEL = 0xff151c26;
+    static int ELEVATED = 0xff1e2736;
+    static int BORDER = 0xff283446;
+    static int TEXT = 0xfff0f4fa;
+    static int MUTED = 0xff8f9fb5;
     static int ACCENT = 0xff82dafa;
-    static int DANGER = 0xffffb9ad;
-    private static int AMBER = 0xffffcd80;
+    static int DANGER = 0xffff9e94;
+    static int SUCCESS = 0xff65dda8;
+    private static int AMBER = 0xffffcd7a;
     private static final int[] HEARTBEATS = AppPreferences.HEARTBEATS;
     private final Runnable observer = this::refresh;
     private final ServiceConnection connection = new ServiceConnection() {
@@ -123,6 +123,7 @@ public final class MainActivity extends Activity {
     private EditText displayName;
     private EditText group;
     private String filter = "";
+    private String activeChip = "";
     private boolean details;
     private String detailId, restoredDirectory;
     private boolean editorFiles;
@@ -135,19 +136,24 @@ public final class MainActivity extends Activity {
     private String groupOf(Profile profile) {
         return profile == null ? "" : getSharedPreferences("groups", MODE_PRIVATE).getString(profile.id(), "");
     }
-    private Spinner protocol;
-    private CheckBox remember;
+    private int selectedProtocolIndex;
+    private boolean useKeyAuth;
+    private Runnable refreshProtocolUi;
+    private Runnable refreshAuthUi;
+    private ToggleControl remember;
     private EditText host;
     private EditText port;
     private EditText user;
     private EditText secret;
-    private CheckBox tmux;
+    private ToggleControl tmux;
     private Spinner heartbeat;
     private Button keyButton;
     private TextView formMessage;
     private SshService.Status lastStatus;
     private TextView statusTitle;
     private TextView statusDetail;
+    private View statusDot;
+    private View jumpBottom;
     private Button terminalAction;
     private ImageButton pasteButton;
     private TerminalView terminalView;
@@ -163,12 +169,13 @@ public final class MainActivity extends Activity {
     };
     private boolean sessionTab;
     private TextView recentTitle;
+    private TextView recentSub;
     private LinearLayout recentCard, searchBar;
 
     LinearLayout shortcut(String label, UiIcon.Kind glyph, int color, Runnable run) {
         LinearLayout group = column();
         group.setGravity(Gravity.CENTER);
-        group.setMinimumHeight(dp(58));
+        group.setMinimumHeight(dp(56));
         group.setPaddingRelative(dp(4), dp(8), dp(4), dp(8));
         ImageView icon = new ImageView(this);
         icon.setImageDrawable(new UiIcon(glyph, color));
@@ -176,58 +183,77 @@ public final class MainActivity extends Activity {
         TextView caption = text(label, 12, color, false);
         caption.setGravity(Gravity.CENTER);
         caption.setIncludeFontPadding(false);
-        add(group, caption, 4);
+        add(group, caption, 5);
         group.setForeground(feedback(CARD));
         group.setFocusable(true);
         group.setOnClickListener(v -> run.run());
         return group;
     }
 
-
     void navigation(int selected) {
         if (dock != null) root.removeView(dock);
         dock = null;
         if (selected < 0) return;
-        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1,0,1);
+        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(-1, 0, 1);
         root.getChildAt(0).setLayoutParams(content);
         dock = new LinearLayout(this);
-        dock.setBackground(surface(PANEL, BORDER, 24));
-        dock.setPadding(dp(3), dp(2), dp(3), dp(2));
+        dock.setBackground(surface(PANEL, BORDER, 26));
+        dock.setElevation(dp(PANEL == 0xffffffff ? 6 : 4));
+        dock.setPadding(dp(8), dp(4), dp(8), dp(4));
         dock.setClipToOutline(true);
-        String[] labels = {"服务器","会话","设置"};
-        UiIcon.Kind[] icons = {UiIcon.Kind.NODES,UiIcon.Kind.LINK,UiIcon.Kind.SETTINGS};
-        for (int i=0;i<3;i++) {
+        String[] labels = {"服务器", "会话", "设置"};
+        UiIcon.Kind[] icons = {UiIcon.Kind.NODES, UiIcon.Kind.LINK, UiIcon.Kind.SETTINGS};
+        for (int i = 0; i < 3; i++) {
             int pos = i;
-            LinearLayout tab = shortcut(labels[i], icons[i], i == selected ? ACCENT : MUTED, () -> {
+            boolean active = i == selected;
+            int tint = active ? ACCENT : MUTED;
+            LinearLayout tab = column();
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinimumHeight(dp(48));
+            tab.setPaddingRelative(dp(4), dp(4), dp(4), dp(4));
+            tab.setForeground(feedback(20));
+            tab.setFocusable(true);
+            tab.setOnClickListener(v -> {
                 if (pos == selected) return;
                 if (pos == 0) showHome();
                 else if (pos == 1) showSessions();
                 else showSettings();
             });
+            android.widget.FrameLayout pill = new android.widget.FrameLayout(this);
+            if (active) pill.setBackground(surface(tone(ACCENT), 0, 14));
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(new UiIcon(icons[i], tint));
+            android.widget.FrameLayout.LayoutParams iconSize = new android.widget.FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER);
+            pill.addView(icon, iconSize);
+            tab.addView(pill, new LinearLayout.LayoutParams(dp(52), dp(28)));
+            TextView caption = text(labels[i], 11, tint, active);
+            caption.setGravity(Gravity.CENTER);
+            caption.setIncludeFontPadding(false);
+            add(tab, caption, 2);
             if (i == 2) tab.setContentDescription("应用设置");
-            tab.setSelected(i == selected);
-            dock.addView(tab,new LinearLayout.LayoutParams(0,-2,1));
+            tab.setSelected(active);
+            dock.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1,-2);
-        params.setMargins(dp(22),dp(4),dp(22),dp(10));
-        root.addView(dock,params);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(dp(18), dp(2), dp(18), dp(6));
+        root.addView(dock, params);
     }
 
     void showSessions() {
         showingSettings = false;
         settingsPage = null;
-        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(),0);
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
         LinearLayout page = scrollPage();
         sessionTab = true;
         syncBack();
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(text("会话",20,TEXT,true),new LinearLayout.LayoutParams(0,-2,1));
-        head.addView(iconButton(UiIcon.Kind.PLUS,"新建连接",()->showEditor(null,false)),
-            new LinearLayout.LayoutParams(dp(48),dp(48)));
-        add(page,head,0);
+        head.addView(text("会话", 22, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+        head.addView(tonalIconButton(UiIcon.Kind.PLUS, "新建连接", () -> showEditor(null, false)),
+            new LinearLayout.LayoutParams(dp(44), dp(44)));
+        add(page, head, 0);
         sessionList = column();
-        add(page,sessionList,0);
+        add(page, sessionList, 0);
         sessionStamp = null;
         root.removeCallbacks(sessionClock);
         sessionClock.run();
@@ -239,7 +265,7 @@ public final class MainActivity extends Activity {
         if (service == null) {
             sessionList.removeAllViews();
             sessionStamp = null;
-            add(sessionList,text("正在连接会话服务…",14,MUTED,false),20);
+            add(sessionList, text("正在连接会话服务…", 14, MUTED, false), 20);
             return;
         }
         var live = service.sessions();
@@ -249,7 +275,7 @@ public final class MainActivity extends Activity {
         if (key.toString().equals(sessionStamp)) return;
         sessionStamp = key.toString();
         sessionList.removeAllViews();
-        for (int group=0;group<3;group++) {
+        for (int group = 0; group < 3; group++) {
             LinearLayout block = column();
             block.setBackground(panel());
             block.setClipToOutline(true);
@@ -260,61 +286,92 @@ public final class MainActivity extends Activity {
                     if (service != null && service.select(s)) showTerminal();
                     else toast("会话已结束");
                 };
-                sessionRow(block,s.profileTitle(),s.endpoint(),online ? s.duration() : s.status().title(),
-                    online ? (PANEL == -1 ? 0xff258554 : 0xff83cfa2) : AMBER,open,
-                    () -> new QizhouDialog(this,s.profileTitle()).option("打开终端",UiIcon.Kind.TERMINAL,open)
-                        .option("断开连接",UiIcon.Kind.CLOSE, () -> new QizhouDialog(this,"断开当前会话？")
-                            .action("取消",false,null).action("断开",true,s::stopConnection).show()).show());
+                sessionRow(block, s.profileTitle(), s.endpoint(), online ? s.duration() : s.status().title(),
+                    online ? SUCCESS : AMBER, open,
+                    () -> new QizhouDialog(this, s.profileTitle()).option("打开终端", UiIcon.Kind.TERMINAL, open)
+                        .option("断开连接", UiIcon.Kind.CLOSE, () -> new QizhouDialog(this, "断开当前会话？")
+                            .action("取消", false, null).action("断开", true, s::stopConnection).show()).show());
             }
             if (group == 2) for (String id : ended) {
                 Profile p = profiles.find(id);
-                if (p == null || p.protocol()!=Protocol.SSH) continue;
-                sessionRow(block,p.title(),p.user()+"@"+p.address(),"重连",MUTED,
-                    () -> openProfile(p,false), () -> serviceForget(id));
+                if (p == null || p.protocol() != Protocol.SSH) continue;
+                sessionRow(block, p.title(), p.user() + "@" + p.address(), "重连", MUTED,
+                    () -> openProfile(p, false), () -> serviceForget(id));
             }
-            if (block.getChildCount()==0) continue;
-            add(sessionList,text(new String[]{"已连接","连接中","已断开"}[group]+"  "+block.getChildCount(),14,MUTED,false),22);
-            add(sessionList,block,10);
+            if (block.getChildCount() == 0) continue;
+            add(sessionList, text(new String[]{"已连接", "连接中", "已断开"}[group] + "  " + block.getChildCount(), 13, MUTED, true), 20);
+            add(sessionList, block, 8);
         }
-        if (sessionList.getChildCount()==0) {
-            add(sessionList,text("暂无会话",16,MUTED,false),24);
-            Button choose = button("选择服务器",false);
+        if (sessionList.getChildCount() == 0) {
+            LinearLayout empty = column();
+            empty.setBackground(panel());
+            empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            empty.setPadding(dp(24), dp(28), dp(24), dp(24));
+            ImageView badge = new ImageView(this);
+            badge.setImageDrawable(new UiIcon(UiIcon.Kind.LINK, ACCENT));
+            badge.setBackground(surface(tone(ACCENT), 0, 14));
+            badge.setPadding(dp(12), dp(12), dp(12), dp(12));
+            empty.addView(badge, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView heading = text("暂无会话", 17, TEXT, true);
+            heading.setGravity(Gravity.CENTER);
+            add(empty, heading, 14);
+            TextView hint = text("从服务器列表发起 SSH 连接后，活动会话会集中在这里管理。", 13, MUTED, false);
+            hint.setGravity(Gravity.CENTER);
+            hint.setLineSpacing(dp(3), 1f);
+            add(empty, hint, 6);
+            Button choose = button("选择服务器", true);
             choose.setOnClickListener(v -> showHome());
-            add(sessionList,choose,14);
+            LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(-1, -2);
+            btnParams.topMargin = dp(18);
+            empty.addView(choose, btnParams);
+            add(sessionList, empty, 18);
         }
     }
 
     private void serviceForget(String id) {
-        new QizhouDialog(this,"会话记录").option("移除此记录",UiIcon.Kind.CLOSE,()->{
+        new QizhouDialog(this, "会话记录").option("移除此记录", UiIcon.Kind.CLOSE, () -> {
             if (service != null) service.forgetClosed(id);
             renderSessions();
         }).show();
     }
 
-    private void sessionRow(LinearLayout group,String title,String endpoint,String action,int dot,Runnable open,Runnable more) {
+    private void sessionRow(LinearLayout group, String title, String endpoint, String action, int dot, Runnable open, Runnable more) {
+        if (group.getChildCount() > 0) {
+            View divider = new View(this);
+            divider.setBackgroundColor(BORDER);
+            LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, strokePx());
+            rule.setMargins(dp(64), 0, dp(16), 0);
+            group.addView(divider, rule);
+        }
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14),dp(9),0,dp(9));
+        row.setPadding(dp(14), dp(11), dp(4), dp(11));
         row.setBackground(feedback(0));
         row.setOnClickListener(v -> open.run());
         android.widget.FrameLayout badge = new android.widget.FrameLayout(this);
         ImageView icon = new ImageView(this);
-        icon.setImageDrawable(new UiIcon(UiIcon.Kind.CONSOLE,TEXT));
-        badge.addView(icon,new android.widget.FrameLayout.LayoutParams(dp(22),dp(22)));
+        icon.setImageDrawable(new UiIcon(UiIcon.Kind.CONSOLE, dot == MUTED ? MUTED : ACCENT));
+        icon.setBackground(surface(tone(dot == MUTED ? MUTED : ACCENT), 0, 11));
+        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        badge.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(38), dp(38)));
         View status = new View(this);
-        status.setBackground(surface(dot,PANEL,6));
-        badge.addView(status,new android.widget.FrameLayout.LayoutParams(dp(10),dp(10),Gravity.BOTTOM|Gravity.END));
-        row.addView(badge,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        status.setBackground(surface(dot, PANEL, 6));
+        badge.addView(status, new android.widget.FrameLayout.LayoutParams(dp(10), dp(10), Gravity.BOTTOM | Gravity.END));
+        row.addView(badge, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout info = column();
-        info.setPadding(dp(10),0,dp(6),0);
-        add(info,text(title,15,TEXT,false),0);
-        TextView value = text(endpoint,12,MUTED,false);
+        info.setPadding(dp(12), 0, dp(8), 0);
+        add(info, text(title, 15, TEXT, true), 0);
+        TextView value = text(endpoint, 12, MUTED, false);
         value.setSingleLine();
         value.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        add(info,value,3);
-        row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(text(action,12,action.equals("重连") ? ACCENT : MUTED,false));
-        row.addView(iconButton(UiIcon.Kind.MORE,title+"更多操作",more),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        add(info, value, 3);
+        row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean reconnect = action.equals("重连");
+        TextView pill = text(action, 12, reconnect ? ACCENT : dot == SUCCESS ? SUCCESS : MUTED, reconnect);
+        pill.setPadding(dp(10), dp(4), dp(10), dp(4));
+        pill.setBackground(surface(tone(reconnect ? ACCENT : dot), 0, 10));
+        row.addView(pill);
+        row.addView(iconButton(UiIcon.Kind.MORE, title + "更多操作", more), new LinearLayout.LayoutParams(dp(44), dp(44)));
         group.addView(row);
     }
 
@@ -378,8 +435,9 @@ public final class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        out.putBoolean("sessions",sessionTab);
+        out.putBoolean("sessions", sessionTab);
         out.putString("filter", filter);
+        out.putString("chip", activeChip);
         out.putBoolean("terminal", showingTerminal);
         if (showingSettings && settingsPage != null) {
             out.putString("settings", settingsPage.route());
@@ -391,7 +449,8 @@ public final class MainActivity extends Activity {
             out.putString("editorDetail", editorFromDetail);
             out.putStringArray("draft", new String[]{displayName.getText().toString(), group.getText().toString(),
                 host.getText().toString(), port.getText().toString(), user.getText().toString()});
-            out.putInt("protocol", protocol.getSelectedItemPosition());
+            out.putInt("protocol", selectedProtocolIndex);
+            out.putBoolean("useKeyAuth", useKeyAuth);
             out.putInt("heartbeat", heartbeat.getSelectedItemPosition());
             out.putBoolean("tmux", tmux.isChecked());
             out.putBoolean("remember", remember.isChecked());
@@ -405,6 +464,7 @@ public final class MainActivity extends Activity {
     private void restorePage(Bundle state) {
         resumeTerminal = state.getBoolean("terminal");
         filter = state.getString("filter", "");
+        activeChip = state.getString("chip", "");
         if (state.getBoolean("sessions")) { showSessions(); return; }
         if (state.containsKey("settings")) {
             showSettings();
@@ -418,7 +478,10 @@ public final class MainActivity extends Activity {
             String[] draft = state.getStringArray("draft");
             if (draft == null || draft.length != 5) return;
             restoredProtocol = state.getInt("protocol");
-            protocol.setSelection(restoredProtocol);
+            selectedProtocolIndex = restoredProtocol;
+            useKeyAuth = state.getBoolean("useKeyAuth");
+            if (refreshProtocolUi != null) refreshProtocolUi.run();
+            if (refreshAuthUi != null) refreshAuthUi.run();
             heartbeat.setSelection(state.getInt("heartbeat"));
             remember.setChecked(state.getBoolean("remember"));
             tmux.setChecked(state.getBoolean("tmux"));
@@ -439,7 +502,7 @@ public final class MainActivity extends Activity {
         } else if (state.containsKey("detail")) {
             Profile p = profiles.find(state.getString("detail"));
             if (p != null) serverDetails(p, getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(p.id(), false));
-        } else if (!filter.isEmpty()) showHome();
+        } else if (!filter.isEmpty() || !activeChip.isEmpty()) showHome();
     }
 
     @Override protected void onStart() {
@@ -490,14 +553,17 @@ public final class MainActivity extends Activity {
         sessionList = null;
         dock = null;
         recentCard = null;
+        recentSub = null;
         searchBar = null;
+        statusDot = null;
+        jumpBottom = null;
         syncBack();
         root.removeAllViews();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
         LinearLayout page = column();
-        page.setPadding(dp(20), dp(16), dp(20), dp(24));
+        page.setPadding(dp(20), dp(12), dp(20), dp(16));
         scroll.addView(page, new ScrollView.LayoutParams(-1, -2));
         return page;
     }
@@ -525,66 +591,135 @@ public final class MainActivity extends Activity {
         masthead.setGravity(Gravity.CENTER_VERTICAL);
         ImageView mark = new ImageView(this);
         mark.setImageResource(R.drawable.qizhou_sail);
-        masthead.addView(mark, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        TextView title = text("栖舟", 20, TEXT, true);
+        masthead.addView(mark, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView title = text("栖舟", 22, TEXT, true);
         title.setPadding(dp(10), 0, 0, 0);
         masthead.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        masthead.addView(iconButton(UiIcon.Kind.PLUS, "添加服务器", () -> showEditor(null, false)),
-            new LinearLayout.LayoutParams(dp(48), dp(48)));
-        ImageButton find = iconButton(UiIcon.Kind.SEARCH,"搜索服务器",()-> {
+        ImageButton find = tonalIconButton(UiIcon.Kind.SEARCH, "搜索服务器", () -> {
             if (searchBar == null) return;
-            searchBar.setVisibility(View.VISIBLE);
-            View input = searchBar.getChildAt(0);
-            input.requestFocus();
-            getSystemService(InputMethodManager.class).showSoftInput(input,0);
+            boolean open = searchBar.getVisibility() != View.VISIBLE;
+            searchBar.setVisibility(open ? View.VISIBLE : View.GONE);
+            if (open) {
+                View input = searchBar.getChildAt(1);
+                input.requestFocus();
+                getSystemService(InputMethodManager.class).showSoftInput(input, 0);
+            } else {
+                ((EditText) searchBar.getChildAt(1)).setText("");
+                getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
+            }
         });
-        masthead.addView(find,2,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        LinearLayout.LayoutParams findSpace = new LinearLayout.LayoutParams(dp(44), dp(44));
+        findSpace.setMarginEnd(dp(8));
+        masthead.addView(find, findSpace);
+        masthead.addView(tonalIconButton(UiIcon.Kind.PLUS, "添加服务器", () -> showEditor(null, false)),
+            new LinearLayout.LayoutParams(dp(44), dp(44)));
         add(page, masthead, 0);
+
         recentCard = column();
-        recentCard.setBackground(panel());
+        recentCard.setBackground(surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 76), CARD));
         recentCard.setForeground(feedback(CARD));
-        recentCard.setPadding(dp(16),dp(12),dp(12),dp(12));
-        add(recentCard,text("最近会话",14,MUTED,false),0);
-        LinearLayout recent = new LinearLayout(this);
-        recent.setGravity(Gravity.CENTER_VERTICAL);
+        recentCard.setClipToOutline(true);
+        recentCard.setPadding(dp(14), dp(12), dp(12), dp(12));
         recentCard.setContentDescription("活动会话");
         recentCard.setOnClickListener(v -> sessions());
-        recentTitle = text("",15,TEXT,false);
-        recent.addView(recentTitle,new LinearLayout.LayoutParams(0,-2,1));
-        Button resume = button("继续会话",true);
+        LinearLayout recent = new LinearLayout(this);
+        recent.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.FrameLayout recentBadge = new android.widget.FrameLayout(this);
+        ImageView recentIcon = new ImageView(this);
+        recentIcon.setImageDrawable(new UiIcon(UiIcon.Kind.CONSOLE, ACCENT));
+        recentIcon.setBackground(surface(tone(ACCENT), 0, 11));
+        recentIcon.setPadding(dp(8), dp(8), dp(8), dp(8));
+        recentBadge.addView(recentIcon, new android.widget.FrameLayout.LayoutParams(dp(38), dp(38)));
+        View liveDot = new View(this);
+        liveDot.setBackground(surface(SUCCESS, PANEL, 5));
+        recentBadge.addView(liveDot, new android.widget.FrameLayout.LayoutParams(dp(10), dp(10), Gravity.BOTTOM | Gravity.END));
+        LinearLayout.LayoutParams badgePlace = new LinearLayout.LayoutParams(dp(38), dp(38));
+        badgePlace.setMarginEnd(dp(12));
+        recent.addView(recentBadge, badgePlace);
+
+        LinearLayout recentText = column();
+        TextView recentLabel = text("最近会话", 11, ACCENT, true);
+        add(recentText, recentLabel, 0);
+        recentTitle = text("", 15, TEXT, true);
+        recentTitle.setSingleLine(true);
+        recentTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        add(recentText, recentTitle, 1);
+        recentSub = text("", 12, MUTED, false);
+        recentSub.setSingleLine(true);
+        recentSub.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        add(recentText, recentSub, 1);
+        recent.addView(recentText, new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button resume = button("继续会话", true);
+        resume.setMinHeight(dp(40));
+        resume.setMinimumHeight(dp(40));
+        resume.setPadding(dp(14), dp(6), dp(14), dp(6));
         resume.setOnClickListener(v -> {
             if (service != null && service.hasSessions() && (service.active() || service.select(service.sessions().get(0)))) showTerminal();
             else showSessions();
         });
-        recent.addView(resume);
-        add(recentCard,recent,4);
-        add(page,recentCard,12);
+        LinearLayout.LayoutParams resumePlace = new LinearLayout.LayoutParams(-2, -2);
+        resumePlace.setMarginStart(dp(8));
+        recent.addView(resume, resumePlace);
+        recentCard.addView(recent);
+        add(page, recentCard, 14);
         refreshHomeResume();
-        TextView servers = text("服务器", 19, TEXT, true);
+
+        TextView servers = text("服务器", 18, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) servers.setAccessibilityHeading(true);
-        add(page, servers, 23);
+        add(page, servers, 20);
         if (profiles.damaged()) add(page, text("部分配置损坏，已暂停写入。请导出可读取的连接。", 14, AMBER, false), 10);
         var saved = profiles.all();
         var pins = getSharedPreferences("favorites", MODE_PRIVATE);
         saved.sort(java.util.Comparator.comparing((Profile p) -> !pins.getBoolean(p.id(), false))
             .thenComparing(this::groupOf, String.CASE_INSENSITIVE_ORDER));
-        find.setVisibility(saved.size()>1 ? View.VISIBLE : View.GONE);
+        find.setVisibility(saved.size() > 1 ? View.VISIBLE : View.GONE);
         if (saved.isEmpty()) {
+            activeChip = "";
             LinearLayout welcome = column();
-            welcome.setPadding(dp(20), dp(22), dp(20), dp(22));
+            welcome.setGravity(Gravity.CENTER_HORIZONTAL);
+            welcome.setPadding(dp(24), dp(28), dp(24), dp(24));
             welcome.setBackground(panel());
-            add(welcome, text("暂无服务器", 17, TEXT, true), 0);
-            add(welcome, text("添加连接后，就能在这里打开终端或管理文件。", 14, MUTED, false), 8);
+            ImageView emptyIcon = new ImageView(this);
+            emptyIcon.setImageDrawable(new UiIcon(UiIcon.Kind.SERVER, ACCENT));
+            emptyIcon.setBackground(surface(tone(ACCENT), 0, 14));
+            emptyIcon.setPadding(dp(12), dp(12), dp(12), dp(12));
+            welcome.addView(emptyIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            TextView heading = text("暂无服务器", 17, TEXT, true);
+            heading.setGravity(Gravity.CENTER);
+            add(welcome, heading, 14);
+            TextView hint = text("添加连接后，就能在这里打开终端或管理文件。", 14, MUTED, false);
+            hint.setGravity(Gravity.CENTER);
+            add(welcome, hint, 6);
             Button create = button("添加第一台服务器", true);
             create.setOnClickListener(v -> showEditor(null, false));
-            add(welcome, create, 16);
+            add(welcome, create, 18);
             add(page, welcome, 12);
         } else {
             servers.setText("服务器 · " + saved.size());
             LinearLayout results = column();
+            java.util.LinkedHashSet<String> groups = new java.util.LinkedHashSet<>();
+            boolean hasPinned = false;
+            for (Profile p : saved) {
+                if (pins.getBoolean(p.id(), false)) hasPinned = true;
+                String g = groupOf(p).trim();
+                if (!g.isEmpty()) groups.add(g);
+            }
+            if (!activeChip.isEmpty() && !"__fav".equals(activeChip) && !groups.contains(activeChip)) {
+                activeChip = "";
+            }
+            if ("__fav".equals(activeChip) && !hasPinned) activeChip = "";
+
             if (saved.size() > 1) {
                 LinearLayout bar = new LinearLayout(this);
                 bar.setGravity(Gravity.CENTER_VERTICAL);
+                bar.setBackground(surface(PANEL, BORDER, 14));
+                bar.setPaddingRelative(dp(12), 0, dp(4), 0);
+                ImageView searchGlyph = new ImageView(this);
+                searchGlyph.setImageDrawable(new UiIcon(UiIcon.Kind.SEARCH, MUTED));
+                LinearLayout.LayoutParams glyphPlace = new LinearLayout.LayoutParams(dp(18), dp(18));
+                glyphPlace.setMarginEnd(dp(8));
+                bar.addView(searchGlyph, glyphPlace);
                 EditText search = new EditText(widgetContext());
                 search.setSingleLine(true);
                 search.setHint("搜索名称、分组、地址或用户");
@@ -592,148 +727,256 @@ public final class MainActivity extends Activity {
                 search.setTextSize(14);
                 search.setTextColor(TEXT);
                 search.setHintTextColor(MUTED);
+                search.setBackground(null);
+                search.setMinHeight(dp(46));
+                search.setPadding(0, dp(8), 0, dp(8));
                 search.setSaveEnabled(false);
                 search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
                 search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-                styleInput(search);
                 bar.addView(search, new LinearLayout.LayoutParams(0, -2, 1));
-                Button clear = button("清空", false);
+                ImageButton clear = iconButton(UiIcon.Kind.CLOSE, "清空", () -> search.setText(""));
                 clear.setVisibility(View.GONE);
-                clear.setOnClickListener(v -> search.setText(""));
-                LinearLayout.LayoutParams clearSize = new LinearLayout.LayoutParams(-2, -2);
-                clearSize.leftMargin = dp(8);
-                bar.addView(clear, clearSize);
+                bar.addView(clear, new LinearLayout.LayoutParams(dp(40), dp(40)));
                 searchBar = bar;
-                bar.setVisibility(filter.isEmpty()?View.GONE:View.VISIBLE);
-                add(page,bar,12);
-                TextView none = text("没有匹配的服务器，试试地址或用户名", 14, MUTED, false);
+                bar.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+                add(page, bar, 12);
+
+                HorizontalScrollView chipScroll = new HorizontalScrollView(this);
+                chipScroll.setHorizontalScrollBarEnabled(false);
+                LinearLayout chipRow = new LinearLayout(this);
+                chipScroll.addView(chipRow);
+                boolean showChips = hasPinned || !groups.isEmpty();
+                chipScroll.setVisibility(showChips ? View.VISIBLE : View.GONE);
+                add(page, chipScroll, 10);
+
+                TextView none = text("没有匹配的服务器，试试其他关键词", 14, MUTED, false);
                 none.setGravity(Gravity.CENTER);
                 none.setVisibility(View.GONE);
                 add(page, none, 24);
-                java.util.List<String> index = new java.util.ArrayList<>();
-                for (Profile p : saved) {
-                    index.add((p.title() + " " + p.user() + "@" + p.address() + " "
-                        + p.protocol().label + " " + groupOf(p)).toLowerCase(java.util.Locale.ROOT));
-                }
+
+                Runnable[] applyFilter = new Runnable[1];
+                Runnable renderChips = () -> {
+                    var currentPins = getSharedPreferences("favorites", MODE_PRIVATE);
+                    boolean pinnedNow = false;
+                    for (Profile p : saved) if (currentPins.getBoolean(p.id(), false)) { pinnedNow = true; break; }
+                    if ("__fav".equals(activeChip) && !pinnedNow) activeChip = "";
+                    chipScroll.setVisibility(pinnedNow || !groups.isEmpty() ? View.VISIBLE : View.GONE);
+                    chipRow.removeAllViews();
+                    java.util.List<String[]> chipDefs = new java.util.ArrayList<>();
+                    chipDefs.add(new String[]{"", "全部"});
+                    if (pinnedNow) chipDefs.add(new String[]{"__fav", "已收藏"});
+                    for (String g : groups) chipDefs.add(new String[]{g, g});
+                    for (int i = 0; i < chipDefs.size(); i++) {
+                        String key = chipDefs.get(i)[0];
+                        String label = chipDefs.get(i)[1];
+                        boolean selected = key.equals(activeChip);
+                        TextView chip = text(label, 13, selected ? ACCENT : MUTED, selected);
+                        chip.setPadding(dp(14), dp(7), dp(14), dp(7));
+                        chip.setMinHeight(dp(34));
+                        chip.setGravity(Gravity.CENTER);
+                        chip.setBackground(selected
+                            ? surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 120), 18)
+                            : surface(PANEL, BORDER, 18));
+                        chip.setForeground(feedback(18));
+                        chip.setOnClickListener(v -> {
+                            activeChip = key;
+                            applyFilter[0].run();
+                        });
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                        if (i > 0) lp.setMarginStart(dp(8));
+                        chipRow.addView(chip, lp);
+                    }
+                };
+
+                applyFilter[0] = () -> {
+                    renderChips.run();
+                    String query = filter.trim().toLowerCase(java.util.Locale.ROOT);
+                    var currentPins = getSharedPreferences("favorites", MODE_PRIVATE);
+                    java.util.List<Profile> ordered = new java.util.ArrayList<>(saved);
+                    ordered.sort(java.util.Comparator.comparing((Profile p) -> !currentPins.getBoolean(p.id(), false))
+                        .thenComparing(this::groupOf, String.CASE_INSENSITIVE_ORDER));
+                    java.util.List<Profile> filtered = new java.util.ArrayList<>();
+                    for (Profile p : ordered) {
+                        if ("__fav".equals(activeChip) && !currentPins.getBoolean(p.id(), false)) continue;
+                        if (!activeChip.isEmpty() && !"__fav".equals(activeChip) && !activeChip.equals(groupOf(p).trim())) continue;
+                        String haystack = (p.title() + " " + p.user() + "@" + p.address() + " "
+                            + p.protocol().label + " " + groupOf(p)).toLowerCase(java.util.Locale.ROOT);
+                        if (haystack.contains(query)) filtered.add(p);
+                    }
+                    renderProfiles(results, filtered, () -> applyFilter[0].run());
+                    int matches = filtered.size();
+                    servers.setText("服务器 · " + matches + (query.isEmpty() && activeChip.isEmpty() ? "" : " / " + saved.size()));
+                    clear.setVisibility(filter.isEmpty() ? View.GONE : View.VISIBLE);
+                    none.setVisibility(matches == 0 ? View.VISIBLE : View.GONE);
+                };
+
                 search.addTextChangedListener(new android.text.TextWatcher() {
                     public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
                     public void onTextChanged(CharSequence s, int start, int before, int count) {}
                     public void afterTextChanged(android.text.Editable value) {
                         filter = value.toString();
                         syncBack();
-                        String query = value.toString().trim().toLowerCase(java.util.Locale.ROOT);
-                        java.util.List<Profile> filtered = new java.util.ArrayList<>();
-                        for (int i=0;i<index.size();i++) if(index.get(i).contains(query)) filtered.add(saved.get(i));
-                        renderProfiles(results,filtered);
-                        int matches = filtered.size();
-                        servers.setText("服务器 · " + matches + (query.isEmpty() ? "" : " / " + saved.size()));
-                        clear.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
-                        none.setVisibility(matches == 0 ? View.VISIBLE : View.GONE);
+                        applyFilter[0].run();
                     }
                 });
                 search.setText(filter);
                 search.setSelection(search.length());
+                applyFilter[0].run();
             } else {
                 filter = "";
+                activeChip = "";
                 syncBack();
-                renderProfiles(results,saved);
+                renderProfiles(results, saved, this::showHome);
             }
-            add(page, results, 0);
+            add(page, results, 10);
         }
         navigation(0);
         root.requestFocus();
     }
 
-    private void renderProfiles(LinearLayout results, java.util.List<Profile> items) {
+    private boolean hasActiveSession(Profile p) {
+        if (service == null || p == null) return false;
+        for (var s : service.sessions()) if (s.matches(p)) return true;
+        return false;
+    }
+
+    private void renderProfiles(LinearLayout results, java.util.List<Profile> items, Runnable onFavoriteChanged) {
         results.removeAllViews();
         android.content.res.Configuration config = getResources().getConfiguration();
-        if (config.screenWidthDp < 350 || config.fontScale > 1.18f ||
-                !getSharedPreferences("appearance",0).getBoolean("grid",true)) {
-            for (Profile p:items) add(results,serverCard(p),10);
+        boolean single = config.screenWidthDp < 350 || config.fontScale > 1.18f
+            || !getSharedPreferences("appearance", 0).getBoolean("grid", true);
+        if (single || items.size() == 1) {
+            boolean detailPrimary = !single && items.size() == 1;
+            for (Profile p : items) add(results, serverCard(p, detailPrimary, onFavoriteChanged), 10);
             return;
         }
-        for (int i=0;i<items.size();i+=2) {
+        for (int i = 0; i < items.size(); i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setBaselineAligned(false);
-            for (int k=0;k<2;k++) {
-                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1);
-                if (k>0) size.setMarginStart(dp(10));
-                row.addView(i+k<items.size()?tile(items.get(i+k)):new View(this),size);
+            for (int k = 0; k < 2; k++) {
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+                if (k > 0) size.setMarginStart(dp(10));
+                row.addView(i + k < items.size() ? tile(items.get(i + k), onFavoriteChanged) : new View(this), size);
             }
-            add(results,row,10);
+            add(results, row, 10);
         }
     }
 
-    private View tile(Profile p) {
-        boolean pinned = getSharedPreferences("favorites",0).getBoolean(p.id(),false);
+    private TextView protocolTag(Protocol protocol) {
+        TextView tag = text(protocol.label, 10, ACCENT, true);
+        tag.setPadding(dp(7), dp(2), dp(7), dp(2));
+        tag.setBackground(surface(tone(ACCENT), 0, 6));
+        return tag;
+    }
+
+    private View tile(Profile p, Runnable onFavoriteChanged) {
+        boolean pinned = getSharedPreferences("favorites", 0).getBoolean(p.id(), false);
+        boolean online = hasActiveSession(p);
         LinearLayout card = column();
         card.setBackground(panel());
         card.setClipToOutline(true);
         card.setForeground(feedback(CARD));
-        card.setPadding(dp(14),0,dp(2),dp(14));
+        card.setPadding(dp(14), dp(4), dp(4), dp(14));
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
+        android.widget.FrameLayout iconBox = new android.widget.FrameLayout(this);
         ImageView glyph = new ImageView(this);
-        glyph.setImageDrawable(new UiIcon(p.protocol()==Protocol.SSH?UiIcon.Kind.RACK:UiIcon.Kind.FOLDER,TEXT));
-        top.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
-        top.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        ImageButton star = iconButton(UiIcon.Kind.STAR,pinned?"取消收藏":"收藏",()->{
-            getSharedPreferences("favorites",0).edit().putBoolean(p.id(),!pinned).apply();
-            showHome();
+        glyph.setImageDrawable(new UiIcon(p.protocol() == Protocol.SSH ? UiIcon.Kind.RACK : UiIcon.Kind.FOLDER, ACCENT));
+        glyph.setBackground(surface(tone(ACCENT), 0, 10));
+        glyph.setPadding(dp(7), dp(7), dp(7), dp(7));
+        iconBox.addView(glyph, new android.widget.FrameLayout.LayoutParams(dp(32), dp(32)));
+        if (online) {
+            View dot = new View(this);
+            dot.setBackground(surface(SUCCESS, PANEL, 5));
+            iconBox.addView(dot, new android.widget.FrameLayout.LayoutParams(dp(9), dp(9), Gravity.BOTTOM | Gravity.END));
+        }
+        LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+        boxLp.setMarginEnd(dp(8));
+        top.addView(iconBox, boxLp);
+        top.addView(protocolTag(p.protocol()));
+        top.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        ImageButton star = iconButton(pinned ? UiIcon.Kind.STAR_FILLED : UiIcon.Kind.STAR, pinned ? "取消收藏" : "收藏", () -> {
+            getSharedPreferences("favorites", 0).edit().putBoolean(p.id(), !pinned).apply();
+            onFavoriteChanged.run();
         });
-        star.setImageDrawable(new UiIcon(UiIcon.Kind.STAR,pinned?AMBER:MUTED));
+        star.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR_FILLED : UiIcon.Kind.STAR, pinned ? AMBER : MUTED));
         star.setSelected(pinned);
-        star.setPadding(dp(16),dp(16),dp(16),dp(16));
-        top.addView(star,new LinearLayout.LayoutParams(dp(48),dp(48)));
-        add(card,top,0);
-        TextView name = text(p.title(),15,TEXT,false);
-        name.setMaxLines(2);
+        star.setPadding(dp(13), dp(13), dp(13), dp(13));
+        top.addView(star, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        add(card, top, 0);
+        TextView name = text(p.title(), 15, TEXT, true);
+        name.setMaxLines(1);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setPadding(0,0,dp(10),0);
-        add(card,name,0);
-        TextView hostLabel = text(p.address(),12,MUTED,false);
+        name.setPadding(0, 0, dp(10), 0);
+        add(card, name, 6);
+        TextView hostLabel = text(p.user() + "@" + p.address(), 12, MUTED, false);
         hostLabel.setSingleLine();
-        hostLabel.setPadding(0,0,dp(10),0);
+        hostLabel.setPadding(0, 0, dp(10), 0);
         hostLabel.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        add(card,hostLabel,4);
-        card.setContentDescription(p.title()+"的详情");
-        card.setOnClickListener(v -> serverDetails(p,pinned));
-        card.setOnLongClickListener(v -> {serverOptions(p,pinned); return true;});
+        add(card, hostLabel, 2);
+        card.setContentDescription(p.title() + "的详情");
+        card.setOnClickListener(v -> serverDetails(p, pinned));
+        card.setOnLongClickListener(v -> { serverOptions(p, pinned); return true; });
         return card;
     }
 
-    private View serverCard(Profile profile) {
+    private View serverCard(Profile profile, boolean detailPrimary, Runnable onFavoriteChanged) {
         LinearLayout card = column();
         card.setBackground(panel());
         card.setClipToOutline(true);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(12), dp(4), dp(12));
+        row.setPadding(dp(14), dp(12), dp(6), dp(12));
         applySelectableBackground(row);
         boolean pinned = getSharedPreferences("favorites", MODE_PRIVATE).getBoolean(profile.id(), false);
+        boolean online = hasActiveSession(profile);
+        android.widget.FrameLayout iconBox = new android.widget.FrameLayout(this);
         ImageView icon = new ImageView(this);
-        icon.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR : UiIcon.Kind.SERVER,
+        icon.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR_FILLED : profile.protocol() == Protocol.SSH ? UiIcon.Kind.RACK : UiIcon.Kind.FOLDER,
             pinned ? AMBER : ACCENT));
-        icon.setBackground(surface(tone(pinned ? AMBER : ACCENT), 0, CONTROL));
-        icon.setPadding(dp(8), dp(8), dp(8), dp(8));
-        row.addView(icon, new LinearLayout.LayoutParams(dp(36), dp(36)));
+        icon.setBackground(surface(tone(pinned ? AMBER : ACCENT), 0, 12));
+        icon.setPadding(dp(9), dp(9), dp(9), dp(9));
+        iconBox.addView(icon, new android.widget.FrameLayout.LayoutParams(dp(40), dp(40)));
+        if (online) {
+            View dot = new View(this);
+            dot.setBackground(surface(SUCCESS, PANEL, 5));
+            iconBox.addView(dot, new android.widget.FrameLayout.LayoutParams(dp(10), dp(10), Gravity.BOTTOM | Gravity.END));
+        }
+        row.addView(iconBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
         LinearLayout info = column();
-        info.setPadding(dp(12), 0, 0, 0);
+        info.setPadding(dp(12), 0, dp(6), 0);
+        LinearLayout titleLine = new LinearLayout(this);
+        titleLine.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = text(profile.title(), 16, TEXT, true);
-        title.setMaxLines(2);
+        title.setMaxLines(1);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        add(info, title, 0);
-        TextView address = text(profile.user() + "@" + profile.address(), 13, MUTED, false);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-2, -2);
+        titleLp.setMarginEnd(dp(8));
+        titleLine.addView(title, titleLp);
+        titleLine.addView(protocolTag(profile.protocol()));
+        add(info, titleLine, 0);
+        TextView address = text(profile.user() + "@" + profile.address()
+            + (groupOf(profile).isEmpty() ? "" : "  ·  " + groupOf(profile)), 12, MUTED, false);
         address.setTextDirection(View.TEXT_DIRECTION_LTR);
         address.setMaxLines(1);
         address.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         add(info, address, 3);
-        add(info, text(profile.protocol().label + (groupOf(profile).isEmpty() ? "" : "  ·  " + groupOf(profile)) + (pinned ? "  ·  已收藏" : ""), 12, ACCENT, false), 3);
         row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
-        row.setOnClickListener(v -> openProfile(profile, profile.protocol() != Protocol.SSH));
+        if (detailPrimary) {
+            row.setContentDescription(profile.title() + "的详情");
+            row.setOnClickListener(v -> serverDetails(profile, pinned));
+            ImageButton star = iconButton(pinned ? UiIcon.Kind.STAR_FILLED : UiIcon.Kind.STAR, pinned ? "取消收藏" : "收藏", () -> {
+                getSharedPreferences("favorites", 0).edit().putBoolean(profile.id(), !pinned).apply();
+                onFavoriteChanged.run();
+            });
+            star.setImageDrawable(new UiIcon(pinned ? UiIcon.Kind.STAR_FILLED : UiIcon.Kind.STAR, pinned ? AMBER : MUTED));
+            row.addView(star, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        } else {
+            row.setOnClickListener(v -> openProfile(profile, profile.protocol() != Protocol.SSH));
+            row.addView(iconButton(UiIcon.Kind.FORWARD, profile.title() + "的详情",
+                () -> serverDetails(profile, pinned)), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
         row.setOnLongClickListener(v -> { serverOptions(profile, pinned); return true; });
-        row.addView(iconButton(UiIcon.Kind.FORWARD, profile.title() + "的详情",
-            () -> serverDetails(profile, pinned)), new LinearLayout.LayoutParams(dp(48), dp(48)));
         card.addView(row);
         return card;
     }
@@ -744,51 +987,97 @@ public final class MainActivity extends Activity {
         LinearLayout page = scrollPage();
         pageHeader(page, "服务器详情", this::showHome);
         LinearLayout summary = column();
-        summary.setPadding(dp(18), dp(16), dp(18), dp(18));
+        summary.setPadding(dp(18), dp(18), dp(18), dp(18));
         summary.setBackground(panel());
-        add(summary, text(p.title(), 21, TEXT, true), 0);
-        TextView address = text(p.user() + "@" + p.address(), 15, MUTED, false);
+        LinearLayout hero = new LinearLayout(this);
+        hero.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView heroIcon = new ImageView(this);
+        heroIcon.setImageDrawable(new UiIcon(p.protocol() == Protocol.SSH ? UiIcon.Kind.RACK : UiIcon.Kind.FOLDER, ACCENT));
+        heroIcon.setBackground(surface(tone(ACCENT), 0, 14));
+        heroIcon.setPadding(dp(11), dp(11), dp(11), dp(11));
+        LinearLayout.LayoutParams heroIconLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        heroIconLp.setMarginEnd(dp(14));
+        hero.addView(heroIcon, heroIconLp);
+        LinearLayout heroText = column();
+        add(heroText, text(p.title(), 20, TEXT, true), 0);
+        TextView address = text(p.user() + "@" + p.address(), 14, MUTED, false);
         address.setTextIsSelectable(true);
-        add(summary, address, 6);
-        add(summary, text(p.protocol().label + (groupOf(p).isEmpty() ? "" : "   ·   " + groupOf(p)), 13, ACCENT, false), 10);
+        add(heroText, address, 3);
+        hero.addView(heroText, new LinearLayout.LayoutParams(0, -2, 1));
+        add(summary, hero, 0);
+
+        LinearLayout badges = new LinearLayout(this);
+        badges.setGravity(Gravity.CENTER_VERTICAL);
+        badges.addView(protocolTag(p.protocol()));
+        if (!groupOf(p).isEmpty()) {
+            TextView groupPill = text(groupOf(p), 11, TEXT, false);
+            groupPill.setPadding(dp(8), dp(2), dp(8), dp(2));
+            groupPill.setBackground(surface(ELEVATED, BORDER, 6));
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, -2);
+            gp.setMarginStart(dp(8));
+            badges.addView(groupPill, gp);
+        }
+        add(summary, badges, 12);
+
         long last = getSharedPreferences("last_online", MODE_PRIVATE).getLong(p.id(), 0);
         if (last > 0) add(summary, text("最近连接  " + java.text.DateFormat.getDateTimeInstance(
-            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new java.util.Date(last)), 13, MUTED, false), 8);
+            java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new java.util.Date(last)), 12, MUTED, false), 10);
         if (service != null) {
             long count = service.sessions().stream().filter(item -> item.matches(p)).count();
             if (count > 0) {
                 Button active = button("活动会话  ·  " + count, false);
                 active.setOnClickListener(v -> sessions());
-                add(summary, active, 10);
+                add(summary, active, 12);
             }
         }
-        add(page, summary, 16);
+        add(page, summary, 14);
         if (p.protocol() == Protocol.SSH) {
             LinearLayout actions = new LinearLayout(this);
             actions.setBackground(panel());
             actions.setClipToOutline(true);
-            actions.setPadding(dp(3), dp(3), dp(3), dp(3));
-            actions.addView(shortcut("终端",UiIcon.Kind.CONSOLE,TEXT,()->openProfile(p,false)), new LinearLayout.LayoutParams(0,-2,1));
-            actions.addView(shortcut("文件",UiIcon.Kind.FOLDER,TEXT,()->openProfile(p,true)), new LinearLayout.LayoutParams(0,-2,1));
-            actions.addView(shortcut("编辑",UiIcon.Kind.EDIT,TEXT,()->showEditor(p,false)), new LinearLayout.LayoutParams(0,-2,1));
-            add(page,actions,12);
+            actions.setPadding(dp(4), dp(4), dp(4), dp(4));
+            actions.addView(shortcut("终端", UiIcon.Kind.CONSOLE, ACCENT, () -> openProfile(p, false)), new LinearLayout.LayoutParams(0, -2, 1));
+            View div1 = new View(this);
+            div1.setBackgroundColor(BORDER);
+            LinearLayout.LayoutParams d1 = new LinearLayout.LayoutParams(strokePx(), dp(28));
+            d1.gravity = Gravity.CENTER_VERTICAL;
+            actions.addView(div1, d1);
+            actions.addView(shortcut("文件", UiIcon.Kind.FOLDER, TEXT, () -> openProfile(p, true)), new LinearLayout.LayoutParams(0, -2, 1));
+            View div2 = new View(this);
+            div2.setBackgroundColor(BORDER);
+            LinearLayout.LayoutParams d2 = new LinearLayout.LayoutParams(strokePx(), dp(28));
+            d2.gravity = Gravity.CENTER_VERTICAL;
+            actions.addView(div2, d2);
+            actions.addView(shortcut("编辑", UiIcon.Kind.EDIT, TEXT, () -> showEditor(p, false)), new LinearLayout.LayoutParams(0, -2, 1));
+            add(page, actions, 12);
         } else {
-            Button files = button("文件管理",true);
-            files.setOnClickListener(v -> openProfile(p,true));
-            add(page,files,12);
+            Button files = button("文件管理", true);
+            files.setOnClickListener(v -> openProfile(p, true));
+            add(page, files, 12);
         }
-        add(page,text("登录方式",13,MUTED,true),24);
-        add(page,text((p.keyName().isEmpty()?"密码":"私钥")+(p.hasSavedLogin()?"  ·  已加密保存":"  ·  连接时输入"),15,TEXT,false),8);
+        LinearLayout infoCard = column();
+        infoCard.setBackground(panel());
+        infoCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        add(infoCard, text("登录方式", 12, MUTED, true), 0);
+        add(infoCard, text((p.keyName().isEmpty() ? "密码" : "私钥") + (p.hasSavedLogin() ? "  ·  已加密保存" : "  ·  连接时输入"), 15, TEXT, false), 4);
         if (p.protocol() == Protocol.SSH) {
+            View rule = new View(this);
+            rule.setBackgroundColor(BORDER);
+            LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, strokePx());
+            rp.topMargin = dp(12);
+            rp.bottomMargin = dp(12);
+            infoCard.addView(rule, rp);
             String fp = getSharedPreferences("host_keys", MODE_PRIVATE).getString(p.address(), "");
-            add(page, text("主机指纹", 13, MUTED, true), 20);
-            TextView hash = text(fp.isEmpty() ? "尚未记录" : fp, 14, TEXT, false);
+            add(infoCard, text("主机指纹", 12, MUTED, true), 0);
+            TextView hash = text(fp.isEmpty() ? "尚未记录" : fp, 13, TEXT, false);
+            hash.setTypeface(Typeface.MONOSPACE);
             hash.setTextIsSelectable(true);
-            add(page, hash, 8);
+            add(infoCard, hash, 4);
         }
+        add(page, infoCard, 12);
         Button manage = button("管理服务器", false);
         manage.setOnClickListener(v -> serverOptions(p, pinned));
-        add(page, manage, 26);
+        add(page, manage, 16);
     }
 
     private void serverOptions(Profile profile, boolean pinned) {
@@ -798,7 +1087,7 @@ public final class MainActivity extends Activity {
         if (profile.protocol() == Protocol.SSH)
             panel.option("打开终端", UiIcon.Kind.TERMINAL, () -> openProfile(profile, false));
         panel.option("文件管理", UiIcon.Kind.FOLDER, () -> openProfile(profile, true))
-            .option(pinned ? "取消收藏" : "收藏并置顶", UiIcon.Kind.STAR, () -> {
+            .option(pinned ? "取消收藏" : "收藏并置顶", pinned ? UiIcon.Kind.STAR_FILLED : UiIcon.Kind.STAR, () -> {
                 getSharedPreferences("favorites", MODE_PRIVATE).edit().putBoolean(profile.id(), !pinned).apply();
                 showHome();
             })
@@ -816,7 +1105,8 @@ public final class MainActivity extends Activity {
                 displayName.setText(profile.title() + " 副本");
                 group.setText(groupOf(profile));
                 restoredProtocol = profile.protocol().ordinal();
-                protocol.setSelection(restoredProtocol);
+                selectedProtocolIndex = restoredProtocol;
+                if (refreshProtocolUi != null) refreshProtocolUi.run();
                 host.setText(profile.host());
                 port.setText(Integer.toString(profile.port()));
                 user.setText(profile.user());
@@ -862,27 +1152,46 @@ public final class MainActivity extends Activity {
         terminalView = null;
         LinearLayout page = scrollPage();
         pageHeader(page, profile == null ? "添加服务器" : "编辑服务器", this::leaveEditor);
+
         LinearLayout card = column();
-        card.setPadding(dp(15), dp(10), dp(15), dp(15));
+        card.setPadding(dp(16), dp(14), dp(16), dp(16));
         card.setBackground(panel());
         add(page, card, 12);
 
-        add(card, text("连接信息", 16, ACCENT, true), 6);
+        add(card, text("连接信息", 15, ACCENT, true), 2);
         displayName = field(card, "显示名称", "例如 家用服务器（可留空）",
             InputType.TYPE_CLASS_TEXT, profile == null ? "" : profile.name());
         group = field(card, "分组", "例如 工作、个人", InputType.TYPE_CLASS_TEXT, groupOf(profile));
-        add(card, text("连接协议", 13, MUTED, true), 9);
+        add(card, text("连接协议", 13, MUTED, true), 10);
         Protocol protocolValue = profile == null ? Protocol.SSH : profile.protocol();
+        selectedProtocolIndex = protocolValue.ordinal();
+        useKeyAuth = profile != null && !profile.keyName().isEmpty() && protocolValue == Protocol.SSH;
+
         Protocol[] options = Protocol.values();
-        String[] protocolLabels = new String[options.length];
-        for (int i = 0; i < options.length; i++) protocolLabels[i] = options[i].label;
-        protocol = selector(protocolLabels);
-        protocol.setContentDescription("连接协议");
-        protocol.setSelection(protocolValue.ordinal());
-        card.addView(protocol, new LinearLayout.LayoutParams(-1, -2));
+        HorizontalScrollView protoScroll = new HorizontalScrollView(this);
+        protoScroll.setHorizontalScrollBarEnabled(false);
+        protoScroll.setContentDescription("连接协议");
+        LinearLayout protoRow = new LinearLayout(this);
+        protoScroll.addView(protoRow);
+        TextView[] protoChips = new TextView[options.length];
+        for (int i = 0; i < options.length; i++) {
+            TextView chip = text(options[i].label, 13, MUTED, false);
+            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            chip.setMinHeight(dp(38));
+            chip.setGravity(Gravity.CENTER);
+            chip.setForeground(feedback(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            if (i > 0) lp.setMarginStart(dp(8));
+            protoRow.addView(chip, lp);
+            protoChips[i] = chip;
+        }
+        add(card, protoScroll, 6);
+
         TextView ftpNote = text("FTP 会以明文传送登录信息和文件。", 13, AMBER, false);
+        ftpNote.setPadding(dp(10), dp(8), dp(10), dp(8));
+        ftpNote.setBackground(surface(tone(AMBER), 0, 10));
         ftpNote.setVisibility(protocolValue == Protocol.FTP ? View.VISIBLE : View.GONE);
-        add(card, ftpNote, 2);
+        add(card, ftpNote, 8);
 
         LinearLayout addressRow = new LinearLayout(this);
         card.addView(addressRow);
@@ -896,12 +1205,29 @@ public final class MainActivity extends Activity {
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI, profile == null ? "" : profile.host());
         port = field(portField, "端口", Integer.toString(protocolValue.port), InputType.TYPE_CLASS_NUMBER,
             Integer.toString(profile == null ? protocolValue.port : profile.port()));
-        add(card, text("身份认证", 16, ACCENT, true), 20);
-        user = field(card, "用户名", "输入用户名", InputType.TYPE_CLASS_TEXT
+
+        LinearLayout authCard = column();
+        authCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        authCard.setBackground(panel());
+        add(page, authCard, 12);
+
+        add(authCard, text("身份认证", 15, ACCENT, true), 2);
+        user = field(authCard, "用户名", "输入用户名", InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, profile == null ? "" : profile.user());
-        secret = field(card, "密码", "输入密码", InputType.TYPE_CLASS_TEXT
-            | InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
-        secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+
+        LinearLayout authSwitch = new LinearLayout(this);
+        authSwitch.setBackground(surface(ELEVATED, BORDER, 12));
+        authSwitch.setPadding(dp(3), dp(3), dp(3), dp(3));
+        TextView pwdTab = text("密码", 13, TEXT, true);
+        TextView keyTab = text("SSH 私钥", 13, MUTED, false);
+        for (TextView tab : new TextView[]{pwdTab, keyTab}) {
+            tab.setGravity(Gravity.CENTER);
+            tab.setMinHeight(dp(38));
+            tab.setForeground(feedback(10));
+            authSwitch.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        add(authCard, authSwitch, 12);
+
         keyButton = button("", false);
         keyButton.setSingleLine(false);
         keyButton.setMaxLines(2);
@@ -917,19 +1243,62 @@ public final class MainActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             startActivityForResult(picker, KEY_PICKER);
         });
-        add(card, keyButton, 8);
-        updateKeyLabel();
-        remember = formCheck("本机加密保存凭据");
-        remember.setChecked(profile == null ? preferences.rememberDefault() : profile.remember());
-        add(card, remember, 8);
+        add(authCard, keyButton, 10);
+
+        TextView secretLabel = text("服务器密码", 13, MUTED, true);
+        add(authCard, secretLabel, 8);
+        LinearLayout secretBox = new LinearLayout(this);
+        secretBox.setGravity(Gravity.CENTER_VERTICAL);
+        secret = new EditText(widgetContext());
+        secret.setTextColor(TEXT);
+        secret.setHintTextColor(MUTED);
+        secret.setTextSize(16);
+        secret.setSingleLine(true);
+        secret.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        secret.setHint("输入密码");
+        secret.setTag(secretLabel);
+        secret.setContentDescription("服务器密码");
+        secret.setSaveEnabled(false);
+        secret.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        secret.setBackground(null);
+        secret.setMinHeight(dp(48));
+        secret.setPadding(dp(12), dp(9), dp(4), dp(9));
+        secretBox.addView(secret, new LinearLayout.LayoutParams(0, -2, 1));
+        boolean[] secretVisible = {false};
+        ImageButton eye = iconButton(UiIcon.Kind.EYE, "显示密码", null);
+        eye.setPadding(dp(11), dp(11), dp(11), dp(11));
+        eye.setImageDrawable(new UiIcon(UiIcon.Kind.EYE, MUTED));
+        eye.setOnClickListener(v -> {
+            secretVisible[0] = !secretVisible[0];
+            int cursor = secret.getSelectionEnd();
+            secret.setInputType(InputType.TYPE_CLASS_TEXT | (secretVisible[0]
+                ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            if (cursor >= 0) secret.setSelection(Math.min(cursor, secret.length()));
+            eye.setImageDrawable(new UiIcon(secretVisible[0] ? UiIcon.Kind.EYE_OFF : UiIcon.Kind.EYE,
+                secretVisible[0] ? ACCENT : MUTED));
+            eye.setContentDescription(secretVisible[0] ? "隐藏密码" : "显示密码");
+        });
+        secretBox.addView(eye, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        android.graphics.drawable.StateListDrawable secretBg = new android.graphics.drawable.StateListDrawable();
+        secretBg.addState(new int[]{android.R.attr.state_focused}, surfaceThick(PANEL, ACCENT, CONTROL));
+        secretBg.addState(new int[0], surface(ELEVATED, BORDER, CONTROL));
+        secretBox.setBackground(secretBg);
+        secret.setOnFocusChangeListener((v, hasFocus) -> secretBox.setBackground(
+            hasFocus ? surfaceThick(PANEL, ACCENT, CONTROL) : surface(ELEVATED, BORDER, CONTROL)));
+        add(authCard, secretBox, 4);
+
+        remember = new ToggleControl(this, "本机加密保存凭据", null,
+            profile == null ? preferences.rememberDefault() : profile.remember(), null);
+        remember.compact();
+        add(authCard, remember, 10);
 
         LinearLayout sshOptions = column();
-        sshOptions.setPadding(dp(13), dp(5), dp(13), dp(8));
+        sshOptions.setPadding(dp(16), dp(8), dp(16), dp(12));
         sshOptions.setBackground(panel());
-        add(page, sshOptions, 10);
-        tmux = formCheck("断线恢复（需 tmux）");
+        add(page, sshOptions, 12);
+        tmux = new ToggleControl(this, "断线恢复（需 tmux）", null, profile != null && profile.restore(), null);
+        tmux.compact();
         tmux.setContentDescription("断线后恢复终端，服务器需安装 tmux");
-        tmux.setChecked(profile != null && profile.restore());
         sshOptions.addView(tmux);
 
         LinearLayout interval = new LinearLayout(this);
@@ -952,22 +1321,44 @@ public final class MainActivity extends Activity {
             intervalTitle.setPadding(0, dp(6), 0, dp(6));
             heartbeat.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         }
-        add(sshOptions, interval, 0);
+        add(sshOptions, interval, 4);
 
         Button save = button("保存服务器", false);
         Button launch = button(openFilesAfterSaving ? "保存并打开文件" : "保存并连接", true);
         save.setOnClickListener(view -> saveProfile(false, false));
         launch.setOnClickListener(view -> saveProfile(true, openFilesAfterSaving));
-        add(page, launch, 12);
-        add(page, save, 8);
+        add(page, launch, 16);
+        add(page, save, 10);
         formMessage = text("", 13, AMBER, false);
         formMessage.setVisibility(View.GONE);
-        add(page, formMessage, 5);
+        add(page, formMessage, 6);
 
         Protocol[] previous = {protocolValue};
+        refreshAuthUi = () -> {
+            boolean ssh = selectedProtocol() == Protocol.SSH;
+            boolean keyActive = ssh && (useKeyAuth || keyBytes != null || usesSavedKey());
+            authSwitch.setVisibility(ssh ? View.VISIBLE : View.GONE);
+            pwdTab.setBackground(keyActive ? null : surface(PANEL, BORDER, 9));
+            pwdTab.setTextColor(keyActive ? MUTED : ACCENT);
+            pwdTab.setTypeface(Typeface.create(keyActive ? "sans-serif" : "sans-serif-medium", Typeface.NORMAL));
+            keyTab.setBackground(keyActive ? surface(PANEL, BORDER, 9) : null);
+            keyTab.setTextColor(keyActive ? ACCENT : MUTED);
+            keyTab.setTypeface(Typeface.create(keyActive ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            keyButton.setVisibility(keyActive ? View.VISIBLE : View.GONE);
+            updateKeyLabel();
+        };
+
         Runnable showOptions = () -> {
             Protocol mode = selectedProtocol();
             boolean ssh = mode == Protocol.SSH;
+            for (int i = 0; i < protoChips.length; i++) {
+                boolean active = i == selectedProtocolIndex;
+                protoChips[i].setTextColor(active ? ACCENT : MUTED);
+                protoChips[i].setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+                protoChips[i].setBackground(active
+                    ? surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 120), 10)
+                    : surface(ELEVATED, BORDER, 10));
+            }
             if (mode != previous[0]) {
                 if (mode.ordinal() != restoredProtocol && port.getText().toString().equals(Integer.toString(previous[0].port))) {
                     port.setText(Integer.toString(mode.port));
@@ -977,10 +1368,33 @@ public final class MainActivity extends Activity {
             restoredProtocol = -1;
             previous[0] = mode;
             ftpNote.setVisibility(mode == Protocol.FTP ? View.VISIBLE : View.GONE);
-            keyButton.setVisibility(ssh ? View.VISIBLE : View.GONE);
             sshOptions.setVisibility(ssh ? View.VISIBLE : View.GONE);
-            updateKeyLabel();
+            refreshAuthUi.run();
         };
+        refreshProtocolUi = showOptions;
+
+        for (int i = 0; i < protoChips.length; i++) {
+            int pos = i;
+            protoChips[i].setOnClickListener(v -> {
+                if (selectedProtocolIndex == pos) return;
+                selectedProtocolIndex = pos;
+                showOptions.run();
+            });
+        }
+        pwdTab.setOnClickListener(v -> {
+            useKeyAuth = false;
+            if (keyBytes != null || usesSavedKey()) {
+                clearKey();
+                removedKey = true;
+                secret.setText("");
+            }
+            refreshAuthUi.run();
+        });
+        keyTab.setOnClickListener(v -> {
+            useKeyAuth = true;
+            refreshAuthUi.run();
+        });
+
         for (EditText field : new EditText[]{host, port, user}) {
             field.addTextChangedListener(new android.text.TextWatcher() {
                 @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
@@ -992,12 +1406,6 @@ public final class MainActivity extends Activity {
         }
         showOptions.run();
         initialForm = formValues();
-        protocol.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> parent, View row, int position, long id) {
-                showOptions.run();
-            }
-            @Override public void onNothingSelected(AdapterView<?> parent) {}
-        });
         root.requestFocus();
     }
 
@@ -1036,31 +1444,18 @@ public final class MainActivity extends Activity {
         return PANEL == 0xffffffff ? new android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar) : this;
     }
 
-    private CheckBox formCheck(String label) {
-        CheckBox control = new CheckBox(widgetContext());
-        control.setBackground(feedback(CONTROL));
-        control.setButtonTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
-            new int[]{ACCENT, MUTED}));
-        control.setMinHeight(dp(48));
-        control.setPaddingRelative(dp(6), dp(6), dp(6), dp(6));
-        control.setTextSize(14);
-        control.setTextColor(TEXT);
-        control.setText(label);
-        return control;
-    }
-
     private Spinner selector(String[] labels) {
         android.content.Context theme = widgetContext();
         Spinner selector = new Spinner(theme, Spinner.MODE_DROPDOWN);
-        selector.setMinimumHeight(dp(48));
-        selector.setBackground(surface(BG, controlEdge(), CONTROL));
+        selector.setMinimumHeight(dp(44));
+        selector.setBackground(surface(ELEVATED, BORDER, CONTROL));
         selector.setForeground(feedback(CONTROL));
-        selector.setPopupBackgroundDrawable(surface(PANEL, controlEdge(), CONTROL));
+        selector.setPopupBackgroundDrawable(surface(PANEL, BORDER, CONTROL));
         selector.setAdapter(new ArrayAdapter<String>(theme, android.R.layout.simple_spinner_item, labels) {
             private TextView choice(int position, boolean menu) {
                 TextView value = text(getItem(position), 14, TEXT, false);
                 value.setGravity(Gravity.CENTER_VERTICAL);
-                value.setMinHeight(dp(48));
+                value.setMinHeight(dp(46));
                 value.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
                 if (!menu || position == selector.getSelectedItemPosition()) {
                     UiIcon icon = new UiIcon(menu ? UiIcon.Kind.CHECK : UiIcon.Kind.DOWN, menu ? ACCENT : MUTED);
@@ -1081,7 +1476,10 @@ public final class MainActivity extends Activity {
         return selector;
     }
 
-    private Protocol selectedProtocol() { return Protocol.values()[protocol.getSelectedItemPosition()]; }
+    private Protocol selectedProtocol() {
+        Protocol[] all = Protocol.values();
+        return all[Math.max(0, Math.min(all.length - 1, selectedProtocolIndex))];
+    }
 
     private boolean sameFormLogin() {
         return editingProfile != null && selectedProtocol() == editingProfile.protocol()
@@ -1374,8 +1772,8 @@ public final class MainActivity extends Activity {
     static final String[] PALETTES = {"石墨蓝", "松青", "纯黑", "云白", "跟随系统"};
     static final int[] HUES = {0xff92b4ff, 0xff8be2c0, 0xffc5b6ff, 0xff1668b4, 0xff8194b0};
 
-    static final int[] LIGHT_ACCENTS = {0xff2458cf,0xff006f76,0xff157047,0xff7441be,0xffa04c00,0xffb2305f};
-    static final int[] DARK_ACCENTS = {0xff92b4ff,0xff6edbdf,0xff84dca4,0xffc5abff,0xffffba72,0xffff9abb};
+    static final int[] LIGHT_ACCENTS = {0xff2458cf, 0xff006f76, 0xff157047, 0xff7441be, 0xffa04c00, 0xffb2305f};
+    static final int[] DARK_ACCENTS = {0xff92b4ff, 0xff6edbdf, 0xff84dca4, 0xffc5abff, 0xffffba72, 0xffff9abb};
 
     int palette() {
         int i = getSharedPreferences("appearance", MODE_PRIVATE).getInt("palette", 0);
@@ -1385,15 +1783,17 @@ public final class MainActivity extends Activity {
     private void applyPalette() {
         int i = palette();
         if (i == 4) i = (getResources().getConfiguration().uiMode & 0x30) == 0x20 ? 0 : 3;
-        BG = new int[]{0xff0c1017, 0xff0c1717, 0xff000000, 0xfff3f5fa}[i];
-        PANEL = new int[]{0xff222b38, 0xff1b302e, 0xff17171b, 0xffffffff}[i];
-        BORDER = new int[]{0xff536477, 0xff46655e, 0xff484850, 0xffe2e6ef}[i];
-        MUTED = new int[]{0xffa4b0c0, 0xffa9beb6, 0xffb4b1c0, 0xff556477}[i];
-        int tint = getSharedPreferences("appearance",0).getInt("accent",-1);
-        ACCENT = tint >= 0 && tint < LIGHT_ACCENTS.length ? (i==3?LIGHT_ACCENTS:DARK_ACCENTS)[tint] : HUES[i];
-        TEXT = i == 3 ? 0xff182431 : 0xffedf3fa;
-        DANGER = i == 3 ? 0xffaf3040 : 0xffffb9ad;
-        AMBER = i == 3 ? 0xff945805 : 0xffffcd80;
+        BG = new int[]{0xff0b0f16, 0xff0a1312, 0xff000000, 0xfff4f6fb}[i];
+        PANEL = new int[]{0xff151c26, 0xff132220, 0xff111216, 0xffffffff}[i];
+        ELEVATED = new int[]{0xff1e2736, 0xff1b302c, 0xff1c1e24, 0xffeef2f8}[i];
+        BORDER = new int[]{0xff283446, 0xff25403b, 0xff272933, 0xffe0e7f1}[i];
+        MUTED = new int[]{0xff8f9fb5, 0xff8eaba2, 0xff989aa8, 0xff5b6b80}[i];
+        int tint = getSharedPreferences("appearance", 0).getInt("accent", -1);
+        ACCENT = tint >= 0 && tint < LIGHT_ACCENTS.length ? (i == 3 ? LIGHT_ACCENTS : DARK_ACCENTS)[tint] : HUES[i];
+        TEXT = i == 3 ? 0xff141e2c : 0xfff0f4fa;
+        DANGER = i == 3 ? 0xffbd2c3d : 0xffff9e94;
+        AMBER = i == 3 ? 0xff9a5800 : 0xffffcd7a;
+        SUCCESS = i == 3 ? 0xff117a52 : new int[]{0xff65dda8, 0xff7ae6b5, 0xff6ee0ad, 0xff117a52}[i];
         applySystemBars();
     }
 
@@ -1424,7 +1824,7 @@ public final class MainActivity extends Activity {
     }
 
     int controlEdge() {
-        return PANEL == 0xffffffff ? 0xff78879c : 0xff788ca3;
+        return PANEL == 0xffffffff ? 0xffcbd5e3 : 0xff344357;
     }
 
     private int pressColor() {
@@ -1443,7 +1843,7 @@ public final class MainActivity extends Activity {
         fills.addState(new int[]{android.R.attr.state_selected}, surface(tone(ACCENT), ACCENT, CONTROL));
         fills.addState(new int[]{android.R.attr.state_focused}, surface(primary ? ACCENT : PANEL, TEXT, CONTROL));
         fills.addState(new int[0], primary ? surface(ACCENT, 0, CONTROL)
-            : surface(light ? PANEL : tone(MUTED), controlEdge(), CONTROL));
+            : surface(ELEVATED, BORDER, CONTROL));
         return new android.graphics.drawable.RippleDrawable(
             ColorStateList.valueOf(primary ? (light ? 0x44000000 : 0x55ffffff) : (light ? 0x20142945 : 0x24000000)),
             fills, surface(0xffffffff, 0, CONTROL));
@@ -1455,11 +1855,11 @@ public final class MainActivity extends Activity {
 
     LinearLayout pageHeader(LinearLayout parent, String label, Runnable leave) {
         LinearLayout box = column();
-        if (parent == root) box.setPadding(dp(18), dp(9), dp(18), dp(9));
+        if (parent == root) box.setPadding(dp(18), dp(10), dp(18), dp(8));
         LinearLayout title = new LinearLayout(this);
         title.setGravity(Gravity.CENTER_VERTICAL);
-        ImageButton back = iconButton(UiIcon.Kind.BACK, "返回", leave);
-        title.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        ImageButton back = tonalIconButton(UiIcon.Kind.BACK, "返回", leave);
+        title.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView name = text(label, 20, TEXT, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) name.setAccessibilityHeading(true);
         LinearLayout.LayoutParams namePlace = new LinearLayout.LayoutParams(0, -2, 1);
@@ -1515,6 +1915,7 @@ public final class MainActivity extends Activity {
                 if (terminalView != null && service != null) {
                     service.terminal().bottom();
                     terminalView.invalidate();
+                    if (jumpBottom != null) jumpBottom.setVisibility(View.GONE);
                 }
             });
             menu.option("终端设置", UiIcon.Kind.SETTINGS, this::showSettings);
@@ -1556,36 +1957,54 @@ public final class MainActivity extends Activity {
         showingSettings = false;
         lastStatus = null;
         root.removeAllViews();
-        LinearLayout header = new LinearLayout(this);
+
+        LinearLayout header = column();
         terminalHeader = header;
         compact = false;
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(4), dp(3), dp(12), dp(3));
         header.setBackgroundColor(PANEL);
+        LinearLayout headerRow = new LinearLayout(this);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setPadding(dp(4), dp(4), dp(12), dp(4));
         ImageButton back = iconButton(UiIcon.Kind.BACK, "服务器列表", () -> {
             getSystemService(InputMethodManager.class).hideSoftInputFromWindow(root.getWindowToken(), 0);
             showHome();
         });
-        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(48), dp(48));
-        backPlace.rightMargin = dp(8);
-        header.addView(back, backPlace);
+        LinearLayout.LayoutParams backPlace = new LinearLayout.LayoutParams(dp(46), dp(46));
+        backPlace.rightMargin = dp(4);
+        headerRow.addView(back, backPlace);
+
         LinearLayout status = column();
-        header.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        headerRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
         TextView target = text("#" + service.selected().number + "  " + service.profileTitle(), 15, TEXT, true);
         target.setSingleLine(true);
         target.setEllipsize(android.text.TextUtils.TruncateAt.END);
         add(status, target, 0);
+        LinearLayout statusLine = new LinearLayout(this);
+        statusLine.setGravity(Gravity.CENTER_VERTICAL);
+        statusDot = new View(this);
+        statusDot.setBackground(surface(AMBER, 0, 4));
+        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(7), dp(7));
+        dotLp.setMarginEnd(dp(6));
+        statusLine.addView(statusDot, dotLp);
         statusTitle = text("", 12, ACCENT, true);
-        statusDetail = text("", 12, MUTED, false);
+        statusLine.addView(statusTitle);
+        add(status, statusLine, 1);
+        statusDetail = text("", 11, MUTED, false);
         statusDetail.setMaxLines(2);
         statusDetail.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        add(status, statusTitle, 0);
         add(status, statusDetail, 1);
-        header.addView(iconButton(UiIcon.Kind.SERVER, "会话管理", this::sessions),
-            new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        ImageButton switcher = iconButton(UiIcon.Kind.SERVER, "会话管理", this::sessions);
+        LinearLayout.LayoutParams switchLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        switchLp.setMarginEnd(dp(4));
+        headerRow.addView(switcher, switchLp);
+
         terminalAction = button("", false);
-        terminalAction.setMinWidth(dp(58));
-        terminalAction.setMinimumWidth(dp(58));
+        terminalAction.setMinWidth(dp(56));
+        terminalAction.setMinimumWidth(dp(56));
+        terminalAction.setMinHeight(dp(40));
+        terminalAction.setMinimumHeight(dp(40));
+        terminalAction.setPadding(dp(12), dp(6), dp(12), dp(6));
         terminalAction.setOnClickListener(view -> {
             if (service == null) return;
             if (service.active()) new QizhouDialog(this, "断开当前会话？")
@@ -1600,16 +2019,51 @@ public final class MainActivity extends Activity {
                 showHome();
             }
         });
-        header.addView(terminalAction, new LinearLayout.LayoutParams(-2, dp(48)));
+        headerRow.addView(terminalAction, new LinearLayout.LayoutParams(-2, -2));
+        header.addView(headerRow);
+        View topRule = new View(this);
+        topRule.setBackgroundColor(BORDER);
+        header.addView(topRule, new LinearLayout.LayoutParams(-1, strokePx()));
         root.addView(header);
 
         service.terminal().colors(preferences.scheme());
+        android.widget.FrameLayout stage = new android.widget.FrameLayout(this);
         terminalView = new TerminalView(this, service.selected(), preferences.terminalSize());
         terminalView.setKeepScreenOn(preferences.enabled("awake"));
-        root.addView(terminalView, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage.addView(terminalView, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        ImageButton jump = new ImageButton(this);
+        jump.setImageDrawable(new UiIcon(UiIcon.Kind.BOTTOM, ACCENT));
+        jump.setBackground(surface(PANEL, BORDER, 20));
+        jump.setElevation(dp(4));
+        jump.setPadding(dp(10), dp(10), dp(10), dp(10));
+        jump.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        jump.setContentDescription("回到最新输出");
+        jump.setVisibility(View.GONE);
+        jump.setOnClickListener(v -> {
+            if (service != null) {
+                service.terminal().bottom();
+                terminalView.invalidate();
+                jump.setVisibility(View.GONE);
+            }
+        });
+        android.widget.FrameLayout.LayoutParams jumpLp = new android.widget.FrameLayout.LayoutParams(dp(40), dp(40), Gravity.BOTTOM | Gravity.END);
+        jumpLp.setMargins(dp(12), dp(12), dp(14), dp(14));
+        stage.addView(jump, jumpLp);
+        jumpBottom = jump;
+        terminalView.onScrollChanged(() -> {
+            if (service != null && jumpBottom != null) {
+                jumpBottom.setVisibility(service.terminal().topRow() < 0 ? View.VISIBLE : View.GONE);
+            }
+        });
+        root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        View bottomRule = new View(this);
+        bottomRule.setBackgroundColor(BORDER);
+        root.addView(bottomRule, new LinearLayout.LayoutParams(-1, strokePx()));
 
         LinearLayout tools = new LinearLayout(this);
-        tools.setPadding(dp(8), dp(3), dp(8), dp(4));
+        tools.setPadding(dp(8), dp(2), dp(8), dp(2));
         tools.setBackgroundColor(PANEL);
         restoreHeader = terminalTool(tools, UiIcon.Kind.RESTORE, "显示标题栏", this::toggleCompact);
         restoreHeader.setVisibility(View.GONE);
@@ -1632,26 +2086,31 @@ public final class MainActivity extends Activity {
 
     private ImageButton terminalTool(LinearLayout tools, UiIcon.Kind kind, String label, Runnable action) {
         ImageButton item = iconButton(kind, label, action);
-        item.setPadding(dp(14), dp(14), dp(14), dp(14));
-        tools.addView(item, new LinearLayout.LayoutParams(0, dp(48), 1));
+        item.setPadding(dp(12), dp(12), dp(12), dp(12));
+        tools.addView(item, new LinearLayout.LayoutParams(0, dp(44), 1));
         return item;
     }
 
     private void addShortcutBar() {
         HorizontalScrollView keys = new HorizontalScrollView(this);
         keys.setHorizontalScrollBarEnabled(false);
-        keys.setBackgroundColor(BG);
+        keys.setBackgroundColor(PANEL);
         LinearLayout strip = new LinearLayout(this);
-        strip.setPadding(dp(8), dp(2), dp(8), dp(5));
+        strip.setPadding(dp(8), dp(2), dp(8), dp(6));
         keys.addView(strip, new HorizontalScrollView.LayoutParams(-2, -2));
         key(strip, "更多键", this::showExtraKeys);
         Button ctrl = key(strip, "Ctrl", () -> terminalView.toggleCtrl());
         Button alt = key(strip, "Alt", () -> terminalView.toggleAlt());
         terminalView.onModifiersChanged(() -> {
-            ctrl.setSelected(terminalView.ctrl());
-            alt.setSelected(terminalView.alt());
-            ctrl.setTextColor(TEXT);
-            alt.setTextColor(TEXT);
+            boolean c = terminalView.ctrl();
+            boolean a = terminalView.alt();
+            ctrl.setSelected(c);
+            alt.setSelected(a);
+            int activeText = PANEL == 0xffffffff ? 0xffffffff : 0xff092135;
+            ctrl.setTextColor(c ? activeText : TEXT);
+            alt.setTextColor(a ? activeText : TEXT);
+            ctrl.setBackground(keyCapBackground(c));
+            alt.setBackground(keyCapBackground(a));
         });
         key(strip, "Esc", () -> terminalView.specialKey(KeyEvent.KEYCODE_ESCAPE));
         key(strip, "Tab", () -> terminalView.specialKey(KeyEvent.KEYCODE_TAB));
@@ -1660,6 +2119,10 @@ public final class MainActivity extends Activity {
         key(strip, "↓", () -> terminalView.specialKey(KeyEvent.KEYCODE_DPAD_DOWN));
         key(strip, "→", () -> terminalView.specialKey(KeyEvent.KEYCODE_DPAD_RIGHT));
         key(strip, "回车", () -> terminalView.specialKey(KeyEvent.KEYCODE_ENTER));
+        key(strip, "/", () -> terminalView.sendText("/"));
+        key(strip, "-", () -> terminalView.sendText("-"));
+        key(strip, "|", () -> terminalView.sendText("|"));
+        key(strip, "~", () -> terminalView.sendText("~"));
         root.addView(keys);
     }
 
@@ -1703,11 +2166,13 @@ public final class MainActivity extends Activity {
         if (sessionTab) { renderSessions(); return; }
         if (recentCard == null || showingTerminal || filePage != null) return;
         boolean active = service != null && service.hasSessions();
-        recentCard.setVisibility(active?View.VISIBLE:View.GONE);
+        recentCard.setVisibility(active ? View.VISIBLE : View.GONE);
         if (active) {
-            var s = service.active()?service.selected():service.sessions().get(0);
-            String label = s.profileTitle()+"\n"+(s.status().phase()==SshService.Phase.ONLINE ? s.endpoint() : s.status().title());
-            if (!label.contentEquals(recentTitle.getText())) recentTitle.setText(label);
+            var s = service.active() ? service.selected() : service.sessions().get(0);
+            String title = s.profileTitle();
+            String sub = s.status().phase() == SshService.Phase.ONLINE ? s.endpoint() : s.status().title();
+            if (!title.contentEquals(recentTitle.getText())) recentTitle.setText(title);
+            if (recentSub != null && !sub.contentEquals(recentSub.getText())) recentSub.setText(sub);
         }
     }
 
@@ -1720,14 +2185,19 @@ public final class MainActivity extends Activity {
         SshService.Status status = service.status();
         if (status != lastStatus) {
             lastStatus = status;
+            int statusColor = status.phase() == SshService.Phase.ONLINE ? SUCCESS
+                : status.phase() == SshService.Phase.IDLE ? TEXT : AMBER;
             statusTitle.setText(status.title());
-            statusTitle.setTextColor(status.phase() == SshService.Phase.ONLINE ? (PANEL == 0xffffffff ? 0xff117452 : 0xff57dbab)
-                : status.phase() == SshService.Phase.IDLE ? TEXT : AMBER);
+            statusTitle.setTextColor(statusColor);
+            if (statusDot != null) statusDot.setBackground(surface(statusColor, 0, 4));
             statusDetail.setText(status.detail());
             statusDetail.setVisibility(status.detail().isEmpty() || "直接连接".equals(status.detail()) ? View.GONE : View.VISIBLE);
             terminalAction.setText(service.active() ? "断开" : "首页");
             pasteButton.setEnabled(status.phase() == SshService.Phase.ONLINE);
-            pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.7f);
+            pasteButton.setAlpha(pasteButton.isEnabled() ? 1f : 0.45f);
+        }
+        if (jumpBottom != null) {
+            jumpBottom.setVisibility(service.terminal().topRow() < 0 ? View.VISIBLE : View.GONE);
         }
         terminalView.invalidate();
         if (resumed) displayFingerprint();
@@ -1861,8 +2331,10 @@ public final class MainActivity extends Activity {
                     keyBytes = bytes;
                     keyName = name;
                     removedKey = true;
+                    useKeyAuth = true;
                     secret.setText("");
-                    updateKeyLabel();
+                    if (refreshAuthUi != null) refreshAuthUi.run();
+                    else updateKeyLabel();
                 });
             } catch (IOException | SecurityException error) {
                 runOnUiThread(() -> {
@@ -1902,10 +2374,11 @@ public final class MainActivity extends Activity {
         boolean saved = !removedKey && sameFormLogin() && editingProfile.hasSavedLogin();
         String currentKey = keyBytes == null && privateKey ? editingProfile.keyName() : keyName;
         keyButton.setText(privateKey ? "移除私钥 · " + currentKey : "使用 SSH 私钥");
-        secret.setHint(saved ? "留空继续使用已保存的凭据" : privateKey ? "私钥未加密可留空" : "输入密码");
+        secret.setHint(saved ? "留空继续使用已保存的凭据" : privateKey || useKeyAuth ? "私钥未加密可留空" : "输入密码");
         TextView label = (TextView) secret.getTag();
-        label.setText(privateKey ? "私钥口令" : "服务器密码");
-        secret.setContentDescription(label.getText());
+        String labelText = privateKey || useKeyAuth ? "私钥口令" : "服务器密码";
+        label.setText(labelText);
+        secret.setContentDescription(labelText);
     }
 
     private void clearKey() {
@@ -1919,14 +2392,14 @@ public final class MainActivity extends Activity {
         input.setMinHeight(dp(48));
         input.setPadding(dp(12), dp(9), dp(12), dp(9));
         android.graphics.drawable.StateListDrawable background = new android.graphics.drawable.StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, surface(PANEL, ACCENT, 12));
-        background.addState(new int[0], surface(BG, controlEdge(), 12));
+        background.addState(new int[]{android.R.attr.state_focused}, surfaceThick(PANEL, ACCENT, CONTROL));
+        background.addState(new int[0], surface(ELEVATED, BORDER, CONTROL));
         input.setBackground(background);
     }
 
     EditText field(LinearLayout parent, String title, String hint, int type, String value) {
         TextView label = text(title, 13, MUTED, true);
-        add(parent, label, 6);
+        add(parent, label, 8);
         EditText edit = new EditText(widgetContext());
         edit.setTextColor(TEXT);
         edit.setHintTextColor(MUTED);
@@ -1945,10 +2418,23 @@ public final class MainActivity extends Activity {
         return edit;
     }
 
+    private android.graphics.drawable.Drawable keyCapBackground(boolean active) {
+        boolean light = PANEL == 0xffffffff;
+        return new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(active ? (light ? 0x44000000 : 0x55ffffff) : pressColor()),
+            active ? surface(ACCENT, 0, 8) : surface(ELEVATED, BORDER, 8),
+            surface(0xffffffff, 0, 8));
+    }
+
     private Button key(LinearLayout parent, String label, Runnable action) {
         Button key = button(label, false);
-        key.setMinWidth(dp(48));
-        key.setMinimumWidth(dp(48));
+        key.setMinWidth(dp(42));
+        key.setMinimumWidth(dp(42));
+        key.setMinHeight(dp(38));
+        key.setMinimumHeight(dp(38));
+        key.setTextSize(13);
+        key.setPadding(dp(11), dp(4), dp(11), dp(4));
+        key.setBackground(keyCapBackground(false));
         key.setOnClickListener(view -> action.run());
         if ("←↑↓→".contains(label)) {
             TerminalView owner = terminalView;
@@ -1964,8 +2450,10 @@ public final class MainActivity extends Activity {
                 return true;
             });
         }
-        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, dp(48));
-        place.rightMargin = dp(5);
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-2, dp(38));
+        place.topMargin = dp(2);
+        place.bottomMargin = dp(2);
+        place.rightMargin = dp(6);
         parent.addView(key, place);
         return key;
     }
@@ -1983,25 +2471,40 @@ public final class MainActivity extends Activity {
         Button item = button(label, false);
         item.setMinWidth(0);
         item.setMinimumWidth(0);
-        item.setTextSize(12);
+        item.setMinHeight(dp(46));
+        item.setMinimumHeight(dp(46));
+        item.setTextSize(11);
         item.setIncludeFontPadding(false);
-        item.setPadding(dp(1), dp(8), dp(1), dp(8));
+        item.setPadding(dp(2), dp(7), dp(2), dp(7));
+        android.graphics.drawable.StateListDrawable fills = new android.graphics.drawable.StateListDrawable();
+        fills.addState(new int[]{android.R.attr.state_selected}, surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 110), 10));
+        fills.addState(new int[0], surface(ELEVATED, 0, 10));
+        item.setBackground(new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(pressColor()), fills, surface(0xffffffff, 0, 10)));
         UiIcon drawing = new UiIcon(icon, ACCENT);
-        drawing.setBounds(0, 0, dp(18), dp(18));
+        drawing.setBounds(0, 0, dp(17), dp(17));
         item.setCompoundDrawables(null, drawing, null, null);
-        item.setCompoundDrawablePadding(dp(2));
+        item.setCompoundDrawablePadding(dp(3));
         item.setOnClickListener(view -> action.run());
         item.setCompoundDrawableTintList(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
             new int[]{MUTED, ACCENT}));
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1);
-        size.setMargins(dp(2), 0, dp(2), 0);
+        size.setMargins(dp(3), 0, dp(3), 0);
         parent.addView(item, size);
         return item;
     }
 
+    ImageButton tonalIconButton(UiIcon.Kind icon, String label, Runnable action) {
+        ImageButton button = iconButton(icon, label, action);
+        button.setPadding(dp(11), dp(11), dp(11), dp(11));
+        button.setBackground(surface(ELEVATED, BORDER, 13));
+        button.setForeground(feedback(13));
+        return button;
+    }
+
     ImageButton iconButton(UiIcon.Kind icon, String label, Runnable action) {
         ImageButton button = new ImageButton(this);
-        button.setPadding(dp(14), dp(14), dp(14), dp(14));
+        button.setPadding(dp(13), dp(13), dp(13), dp(13));
         button.setBackground(feedback(CONTROL));
         button.setScaleType(ImageView.ScaleType.FIT_CENTER);
         button.setImageDrawable(new UiIcon(icon, ACCENT));
@@ -2029,7 +2532,7 @@ public final class MainActivity extends Activity {
         button.setTextSize(14);
         button.setMinHeight(dp(48));
         button.setMinimumHeight(dp(48));
-        button.setPadding(dp(10), dp(7), dp(10), dp(7));
+        button.setPadding(dp(12), dp(7), dp(12), dp(7));
         int active = primary ? (PANEL == 0xffffffff ? 0xffffffff : 0xff092135) : TEXT;
         button.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
             new int[]{MUTED, active}));
@@ -2044,7 +2547,7 @@ public final class MainActivity extends Activity {
         text.setText(value);
         text.setTextColor(color);
         text.setTextSize(size);
-        if (bold) text.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        if (bold) text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return text;
     }
 
@@ -2064,16 +2567,29 @@ public final class MainActivity extends Activity {
     static final int CARD = 16;
 
     static int tone(int color) {
-        return androidx.core.graphics.ColorUtils.blendARGB(PANEL, color, PANEL == 0xffffffff ? .08f : .11f);
+        return androidx.core.graphics.ColorUtils.blendARGB(PANEL, color, PANEL == 0xffffffff ? .08f : .13f);
     }
 
     GradientDrawable panel() { return surface(PANEL, BORDER, CARD); }
+
+    int strokePx() {
+        return Math.max(1, Math.round(getResources().getDisplayMetrics().density * 0.65f));
+    }
 
     GradientDrawable surface(int fill, int stroke, int radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fill);
         shape.setCornerRadius(dp(radius));
-        if (stroke != 0 && stroke != fill) shape.setStroke(dp(1), stroke);
+        if (stroke != 0 && stroke != fill) shape.setStroke(strokePx(), stroke);
+        return shape;
+    }
+
+    GradientDrawable surfaceThick(int fill, int stroke, int radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radius));
+        int width = Math.max(1, Math.round(getResources().getDisplayMetrics().density * 1.4f));
+        if (stroke != 0 && stroke != fill) shape.setStroke(width, stroke);
         return shape;
     }
 

@@ -2,12 +2,17 @@ package com.anqu.ssh;
 
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 
 final class SettingsPage {
@@ -59,7 +64,7 @@ final class SettingsPage {
         page.removeAllViews();
         activity.navigation(child ? -1 : 2);
         if (child) activity.pageHeader(page, title, leave);
-        else activity.add(page,activity.text("设置",20,MainActivity.TEXT,true),8);
+        else activity.add(page, activity.text("设置", 22, MainActivity.TEXT, true), 0);
         page.post(() -> {
             if (page.getParent() instanceof android.widget.ScrollView scroll) scroll.scrollTo(0, offset);
         });
@@ -69,8 +74,8 @@ final class SettingsPage {
         start("应用设置", false);
         LinearLayout tools = section("外观");
         entry(tools, UiIcon.Kind.PALETTE, "界面主题", MainActivity.PALETTES[activity.palette()], this::appearance);
-        shortcuts("终端设置",UiIcon.Kind.CONSOLE,this::terminal,"会话管理",UiIcon.Kind.LINK,activity::showSessions);
-        shortcuts("安全与数据",UiIcon.Kind.SHIELD,this::security,"连接设置",UiIcon.Kind.NETWORK,this::connections);
+        shortcuts("终端设置", UiIcon.Kind.CONSOLE, this::terminal, "会话管理", UiIcon.Kind.LINK, activity::showSessions);
+        shortcuts("安全与数据", UiIcon.Kind.SHIELD, this::security, "连接设置", UiIcon.Kind.NETWORK, this::connections);
         LinearLayout system = section("应用");
         entry(system, UiIcon.Kind.FOLDER, "文件管理", "", this::files);
         entry(system, UiIcon.Kind.BELL, "系统设置", "", this::system);
@@ -79,114 +84,182 @@ final class SettingsPage {
 
     private void shortcuts(String left, UiIcon.Kind a, Runnable first, String right, UiIcon.Kind b, Runnable second) {
         LinearLayout strip = new LinearLayout(activity);
-        for (int i=0;i<2;i++) {
-            LinearLayout item = activity.shortcut(i==0?left:right,i==0?a:b,MainActivity.TEXT,i==0?first:second);
-            ((TextView) item.getChildAt(1)).setTextSize(14);
-            item.setMinimumHeight(activity.dp(74));
+        for (int i = 0; i < 2; i++) {
+            String label = i == 0 ? left : right;
+            UiIcon.Kind glyph = i == 0 ? a : b;
+            Runnable action = i == 0 ? first : second;
+            LinearLayout item = activity.column();
+            item.setGravity(Gravity.CENTER);
+            item.setMinimumHeight(activity.dp(64));
+            item.setPadding(activity.dp(10), activity.dp(8), activity.dp(10), activity.dp(8));
             item.setBackground(activity.panel());
             item.setForeground(activity.feedback(MainActivity.CARD));
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0,-2,1);
-            if (i==1) size.setMarginStart(activity.dp(10));
-            strip.addView(item,size);
+            item.setFocusable(true);
+            item.setOnClickListener(v -> action.run());
+            ImageView icon = new ImageView(activity);
+            icon.setImageDrawable(new UiIcon(glyph, MainActivity.ACCENT));
+            icon.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), 0, 10));
+            icon.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+            item.addView(icon, new LinearLayout.LayoutParams(activity.dp(32), activity.dp(32)));
+            TextView caption = activity.text(label, 14, MainActivity.TEXT, true);
+            caption.setGravity(Gravity.CENTER);
+            caption.setIncludeFontPadding(false);
+            activity.add(item, caption, 5);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i == 1) size.setMarginStart(activity.dp(10));
+            strip.addView(item, size);
         }
-        activity.add(page,strip,10);
+        activity.add(page, strip, 8);
     }
 
     private void entry(LinearLayout group, UiIcon.Kind kind, String title, String detail, Runnable open) {
         row(group, title, () -> detail, refresh -> open.run());
         LinearLayout line = (LinearLayout) group.getChildAt(group.getChildCount() - 1);
-        android.widget.ImageView icon = new android.widget.ImageView(activity);
-        icon.setImageDrawable(new UiIcon(kind, MainActivity.TEXT));
-        LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(activity.dp(19), activity.dp(19));
+        ImageView icon = new ImageView(activity);
+        icon.setImageDrawable(new UiIcon(kind, MainActivity.ACCENT));
+        icon.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), 0, 9));
+        icon.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
+        LinearLayout.LayoutParams box = new LinearLayout.LayoutParams(activity.dp(30), activity.dp(30));
         box.setMarginEnd(activity.dp(12));
         line.addView(icon, 0, box);
-        if (nested) ((android.widget.ImageView) line.getChildAt(line.getChildCount() - 1))
+        if (nested) ((ImageView) line.getChildAt(line.getChildCount() - 1))
             .setImageDrawable(new UiIcon(UiIcon.Kind.EXTERNAL, MainActivity.MUTED));
     }
 
     private void appearance() {
         start("界面主题", true);
         LinearLayout body = section("配色");
+        int currentPalette = activity.palette();
         for (int i = 0; i < MainActivity.PALETTES.length; i++) {
             int index = i;
-            boolean selected = index == activity.palette();
-            row(body, MainActivity.PALETTES[i], null, refresh -> {
+            boolean selected = index == currentPalette;
+            boolean skipDivider = selected || (i > 0 && i - 1 == currentPalette);
+            LinearLayout row = buildRow(body, MainActivity.PALETTES[i], null, refresh -> {
                 if (!selected) {
                     activity.setPalette(index);
                     appearance();
                 }
-            });
-            LinearLayout item = (LinearLayout) body.getChildAt(body.getChildCount() - 1);
+            }, !skipDivider);
             LinearLayout swatch = activity.column();
-            int base = new int[]{0xff222b38, 0xff1b302e, 0xff000000, 0xfff3f5fa, MainActivity.PANEL}[i];
-            swatch.setBackground(activity.surface(base, MainActivity.BORDER, 7));
-            swatch.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
-            for (int width : new int[]{20, 12}) {
-                android.view.View bar = new android.view.View(activity);
-                bar.setBackground(activity.surface(i == 4 ? MainActivity.MUTED : MainActivity.HUES[i], 0, 2));
-                LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(activity.dp(width), activity.dp(3));
-                if (width == 12) p.topMargin = activity.dp(4);
-                swatch.addView(bar, p);
-            }
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(activity.dp(32), activity.dp(22));
+            int base = new int[]{0xff0b0f16, 0xff0a1312, 0xff000000, 0xfff4f6fb, MainActivity.BG}[i];
+            int cardFill = new int[]{0xff151c26, 0xff132220, 0xff111216, 0xffffffff, MainActivity.PANEL}[i];
+            swatch.setBackground(activity.surface(base, MainActivity.BORDER, 8));
+            swatch.setPadding(activity.dp(5), activity.dp(5), activity.dp(5), activity.dp(5));
+            View bar1 = new View(activity);
+            bar1.setBackground(activity.surface(i == 4 ? MainActivity.MUTED : MainActivity.HUES[i], 0, 2));
+            swatch.addView(bar1, new LinearLayout.LayoutParams(activity.dp(22), activity.dp(4)));
+            View bar2 = new View(activity);
+            bar2.setBackground(activity.surface(cardFill, 0, 2));
+            LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(activity.dp(26), activity.dp(6));
+            p2.topMargin = activity.dp(3);
+            swatch.addView(bar2, p2);
+            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(activity.dp(36), activity.dp(24));
             size.setMarginEnd(activity.dp(12));
-            item.addView(swatch, 0, size);
-            item.removeViewAt(item.getChildCount() - 1);
+            row.addView(swatch, 0, size);
+            row.removeViewAt(row.getChildCount() - 1);
             if (selected) {
-                item.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT), MainActivity.ACCENT, 10));
-                item.setForeground(activity.feedback(10));
-                LinearLayout.LayoutParams bounds = (LinearLayout.LayoutParams) item.getLayoutParams();
-                bounds.setMargins(activity.dp(5),activity.dp(4),activity.dp(5),activity.dp(4));
-                item.setPaddingRelative(activity.dp(11),activity.dp(8),activity.dp(9),activity.dp(8));
-                android.widget.ImageView check = new android.widget.ImageView(activity);
+                row.setBackground(activity.surface(MainActivity.tone(MainActivity.ACCENT),
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(MainActivity.ACCENT, 130), 12));
+                row.setForeground(activity.feedback(12));
+                LinearLayout.LayoutParams bounds = (LinearLayout.LayoutParams) row.getLayoutParams();
+                bounds.setMargins(activity.dp(6), activity.dp(5), activity.dp(6), activity.dp(5));
+                row.setPaddingRelative(activity.dp(12), activity.dp(10), activity.dp(12), activity.dp(10));
+                ImageView check = new ImageView(activity);
                 check.setImageDrawable(new UiIcon(UiIcon.Kind.CHECK, MainActivity.ACCENT));
-                item.addView(check, new LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)));
+                row.addView(check, new LinearLayout.LayoutParams(activity.dp(20), activity.dp(20)));
             }
-            item.setSelected(selected);
+            row.setSelected(selected);
         }
-        var prefs = activity.getSharedPreferences("appearance",0);
+        var prefs = activity.getSharedPreferences("appearance", 0);
         LinearLayout colors = section("主题色");
         LinearLayout strip = new LinearLayout(activity);
+        strip.setPadding(activity.dp(8), activity.dp(6), activity.dp(8), activity.dp(6));
         int[] tones = MainActivity.PANEL == -1 ? MainActivity.LIGHT_ACCENTS : MainActivity.DARK_ACCENTS;
-        String[] names = {"蓝","青","绿","紫","橙","粉"};
-        for (int i=0;i<tones.length;i++) {
+        String[] names = {"蓝", "青", "绿", "紫", "橙", "粉"};
+        for (int i = 0; i < tones.length; i++) {
             int choice = i;
             android.widget.FrameLayout target = new android.widget.FrameLayout(activity);
-            boolean active = prefs.getInt("accent",-1)==i;
-            android.widget.ImageView dot = new android.widget.ImageView(activity);
+            boolean active = prefs.getInt("accent", -1) == i;
+            if (active) {
+                android.widget.FrameLayout ring = new android.widget.FrameLayout(activity);
+                ring.setBackground(activity.surfaceThick(Color.TRANSPARENT, tones[i], 20));
+                target.addView(ring, new android.widget.FrameLayout.LayoutParams(activity.dp(40), activity.dp(40), Gravity.CENTER));
+            }
+            ImageView dot = new ImageView(activity);
             if (active) dot.setImageDrawable(new UiIcon(UiIcon.Kind.CHECK, MainActivity.PANEL));
             dot.setPadding(activity.dp(6), activity.dp(6), activity.dp(6), activity.dp(6));
             target.setFocusable(true);
-            dot.setBackground(activity.surface(tones[i],0,18));
-            target.addView(dot,new android.widget.FrameLayout.LayoutParams(activity.dp(32),activity.dp(32),Gravity.CENTER));
-            target.setContentDescription(names[i]+"色");
+            dot.setBackground(activity.surface(tones[i], 0, 18));
+            target.addView(dot, new android.widget.FrameLayout.LayoutParams(activity.dp(32), activity.dp(32), Gravity.CENTER));
+            target.setContentDescription(names[i] + "色");
             target.setSelected(active);
-            target.setBackground(activity.feedback(12));
+            target.setBackground(activity.feedback(14));
             target.setOnClickListener(v -> {
-                prefs.edit().putInt("accent",choice).apply();
+                prefs.edit().putInt("accent", choice).apply();
                 activity.setPalette(activity.palette());
                 appearance();
             });
-            strip.addView(target,new LinearLayout.LayoutParams(0,activity.dp(52),1));
+            strip.addView(target, new LinearLayout.LayoutParams(0, activity.dp(54), 1));
         }
         colors.addView(strip);
-        row(colors,"恢复主题默认色",null,refresh -> {
+        row(colors, "恢复主题默认色", null, refresh -> {
             prefs.edit().remove("accent").apply();
             activity.setPalette(activity.palette());
             appearance();
         });
-        toggle(section("首页布局"),"双列卡片","关闭后使用单列列表",prefs.getBoolean("grid",true),
-            enabled -> prefs.edit().putBoolean("grid",enabled).apply());
+        toggle(section("首页布局"), "双列卡片", "关闭后使用单列列表", prefs.getBoolean("grid", true),
+            enabled -> prefs.edit().putBoolean("grid", enabled).apply());
+    }
+
+    private CharSequence renderPreviewText(int scheme) {
+        int[] ansi = TerminalState.ANSI[scheme];
+        int fg = TerminalState.INK[scheme];
+        int cursor = TerminalState.CURSORS[scheme];
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int promptStart = sb.length();
+        sb.append("user@server");
+        sb.setSpan(new ForegroundColorSpan(ansi[10]), promptStart, sb.length(), 33);
+        int colonStart = sb.length();
+        sb.append(":");
+        sb.setSpan(new ForegroundColorSpan(fg), colonStart, sb.length(), 33);
+        int dirStart = sb.length();
+        sb.append("~");
+        sb.setSpan(new ForegroundColorSpan(ansi[12]), dirStart, sb.length(), 33);
+        int cmdStart = sb.length();
+        sb.append("$ pwd\n");
+        sb.setSpan(new ForegroundColorSpan(fg), cmdStart, sb.length(), 33);
+        int outStart = sb.length();
+        sb.append("/home/user\n");
+        sb.setSpan(new ForegroundColorSpan(ansi[14]), outStart, sb.length(), 33);
+        int p2 = sb.length();
+        sb.append("user@server");
+        sb.setSpan(new ForegroundColorSpan(ansi[10]), p2, sb.length(), 33);
+        int c2 = sb.length();
+        sb.append(":");
+        sb.setSpan(new ForegroundColorSpan(fg), c2, sb.length(), 33);
+        int d2 = sb.length();
+        sb.append("~");
+        sb.setSpan(new ForegroundColorSpan(ansi[12]), d2, sb.length(), 33);
+        int dollar = sb.length();
+        sb.append("$ ");
+        sb.setSpan(new ForegroundColorSpan(fg), dollar, sb.length(), 33);
+        int cur = sb.length();
+        sb.append(" ");
+        sb.setSpan(new BackgroundColorSpan(cursor), cur, sb.length(), 33);
+        return sb;
     }
 
     void terminal() {
         start("终端设置", true);
-        preview = activity.text("user@server:~$ pwd\n/home/user\nuser@server:~$ ▌", preferences.terminalSize(), TerminalState.INK[preferences.scheme()], false);
+        int scheme = preferences.scheme();
+        preview = activity.text("", preferences.terminalSize(), TerminalState.INK[scheme], false);
+        preview.setText(renderPreviewText(scheme));
         preview.setTypeface(Typeface.MONOSPACE);
+        preview.setLineSpacing(activity.dp(2), 1f);
         int gap = activity.dp(16);
         preview.setPadding(gap, gap, gap, gap);
-        preview.setBackground(activity.surface(TerminalState.PAPER[preferences.scheme()], MainActivity.BORDER, 14));
-        activity.add(page, preview, 16);
+        preview.setBackground(activity.surface(TerminalState.PAPER[scheme], MainActivity.BORDER, 16));
+        activity.add(page, preview, 14);
         LinearLayout terminal = section("终端");
         row(terminal, "终端配色", () -> TerminalState.NAMES[preferences.scheme()], refresh -> {
             QizhouDialog picker = new QizhouDialog(activity, "终端配色");
@@ -270,17 +343,17 @@ final class SettingsPage {
 
     private void about() {
         start("关于栖舟", true);
-        android.widget.ImageView mark = new android.widget.ImageView(activity);
+        ImageView mark = new ImageView(activity);
         mark.setImageResource(R.drawable.qizhou_sail);
         LinearLayout brand = activity.column();
         brand.setBackground(activity.panel());
-        int inset = activity.dp(16);
+        int inset = activity.dp(18);
         brand.setPadding(inset, inset, inset, inset);
         LinearLayout identity = new LinearLayout(activity);
         identity.setGravity(Gravity.CENTER_VERTICAL);
         identity.addView(mark, new LinearLayout.LayoutParams(activity.dp(46), activity.dp(46)));
         LinearLayout caption = activity.column();
-        caption.setPadding(inset, 0, 0, 0);
+        caption.setPadding(activity.dp(16), 0, 0, 0);
         activity.add(caption, activity.text("栖舟", 20, MainActivity.TEXT, true), 0);
         activity.add(caption, activity.text("Android SSH 客户端 · v" + version(), 13, MainActivity.MUTED, false), 3);
         identity.addView(caption, new LinearLayout.LayoutParams(0, -2, 1));
@@ -289,18 +362,18 @@ final class SettingsPage {
         LinearLayout check = new LinearLayout(activity);
         check.setBackground(activity.panel());
         check.setForeground(activity.feedback(MainActivity.CARD));
-        check.setPadding(inset,0,inset,0);
+        check.setPadding(activity.dp(16), 0, activity.dp(16), 0);
         check.setGravity(Gravity.CENTER_VERTICAL);
         check.setMinimumHeight(activity.dp(56));
-        check.addView(activity.text("检查更新",15,MainActivity.TEXT,false),new LinearLayout.LayoutParams(0,-2,1));
-        TextView status = activity.text("",13,MainActivity.ACCENT,false);
-        status.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        check.addView(activity.text("检查更新", 15, MainActivity.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView status = activity.text("", 13, MainActivity.ACCENT, false);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setGravity(Gravity.END);
         status.setSingleLine();
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        check.addView(status,new LinearLayout.LayoutParams(0,-2,1));
+        check.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
         check.setOnClickListener(v -> activity.checkUpdates(true));
-        activity.add(page,check,14);
+        activity.add(page, check, 12);
         activity.bindUpdateStatus(status);
 
         LinearLayout links = section("项目与支持");
@@ -318,30 +391,27 @@ final class SettingsPage {
         }
     }
 
-    private TextView centered(String title, int size, int color, int margin) {
-        TextView text = activity.text(title, size, color, size > 18);
-        text.setGravity(Gravity.CENTER);
-        activity.add(page, text, margin);
-        return text;
-    }
-
     private LinearLayout section(String title) {
-        TextView heading = activity.text(title, 13, MainActivity.MUTED, false);
+        TextView heading = activity.text(title, 13, MainActivity.MUTED, true);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         heading.setPadding(activity.dp(4), 0, 0, 0);
-        activity.add(page, heading, 14);
+        activity.add(page, heading, 12);
         LinearLayout body = activity.column();
         body.setPadding(0, 0, 0, 0);
         body.setBackground(activity.panel());
         body.setClipToOutline(true);
-        activity.add(page, body, 7);
+        activity.add(page, body, 6);
         return body;
     }
 
     private void row(LinearLayout parent, String title, TextValue value, RowAction action) {
+        buildRow(parent, title, value, action, true);
+    }
+
+    private LinearLayout buildRow(LinearLayout parent, String title, TextValue value, RowAction action, boolean showDivider) {
         LinearLayout row = new LinearLayout(activity);
-        row.setMinimumHeight(activity.dp(54));
-        row.setPadding(activity.dp(16), activity.dp(8), activity.dp(14), activity.dp(8));
+        row.setMinimumHeight(activity.dp(48));
+        row.setPadding(activity.dp(16), activity.dp(6), activity.dp(14), activity.dp(6));
         row.setGravity(Gravity.CENTER_VERTICAL);
         TextView label = activity.text(title, 15, MainActivity.TEXT, false);
         row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
@@ -356,50 +426,31 @@ final class SettingsPage {
             row.setOnClickListener(view -> action.run(() -> {
                 if (value != null) detail.setText(value.get());
             }));
-            android.widget.ImageView arrow = new android.widget.ImageView(activity);
+            ImageView arrow = new ImageView(activity);
             arrow.setImageDrawable(new UiIcon(UiIcon.Kind.FORWARD, MainActivity.MUTED));
             LinearLayout.LayoutParams space = new LinearLayout.LayoutParams(activity.dp(17), activity.dp(17));
             space.setMarginStart(activity.dp(7));
             row.addView(arrow, space);
         }
-        divider(parent);
+        if (showDivider) divider(parent);
         parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
 
     private void divider(LinearLayout parent) {
         if (parent.getChildCount() > 0) {
-            android.view.View divider = new android.view.View(activity);
+            View divider = new View(activity);
             divider.setBackgroundColor(MainActivity.BORDER);
-            LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, 1);
-            rule.setMargins(activity.dp(nested ? 16 : 47), 0, activity.dp(16), 0);
+            LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, activity.strokePx());
+            rule.setMargins(activity.dp(nested ? 16 : 58), 0, activity.dp(16), 0);
             parent.addView(divider, rule);
         }
     }
 
     private void toggle(LinearLayout parent, String title, String subtitle, boolean checked, ToggleAction action) {
-        Switch control = new Switch(activity);
         divider(parent);
-        android.text.SpannableString copy = new android.text.SpannableString(title + "\n" + subtitle);
-        int start = title.length() + 1;
-        copy.setSpan(new android.text.style.RelativeSizeSpan(.83f), start, copy.length(), 0);
-        copy.setSpan(new android.text.style.ForegroundColorSpan(MainActivity.MUTED), start, copy.length(), 0);
-        control.setText(copy);
-        control.setLineSpacing(activity.dp(3), 1f);
-        control.setSwitchPadding(activity.dp(12));
-        control.setPadding(activity.dp(16), activity.dp(12), activity.dp(16), activity.dp(12));
-        control.setBackground(activity.feedback(0));
-        control.setTextColor(MainActivity.TEXT);
-        control.setTextSize(15);
-        control.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
-        android.content.res.ColorStateList tint = new android.content.res.ColorStateList(
-            new int[][]{{android.R.attr.state_checked}, {}}, new int[]{MainActivity.ACCENT, MainActivity.MUTED});
-        control.setThumbTintList(tint);
-        control.setTrackTintList(tint.withAlpha(90));
-        control.setMinimumHeight(activity.dp(50));
-        control.setChecked(checked);
-        control.setOnCheckedChangeListener((button, enabled) -> action.run(enabled));
-        activity.add(parent, control, 1);
-
+        ToggleControl control = new ToggleControl(activity, title, subtitle, checked, action::run);
+        activity.add(parent, control, 0);
     }
 
     private void note(LinearLayout parent, String content) {

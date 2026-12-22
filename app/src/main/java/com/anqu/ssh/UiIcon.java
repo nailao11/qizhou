@@ -8,7 +8,13 @@ import android.graphics.PixelFormat;
 import android.graphics.drawable.Drawable;
 
 final class UiIcon extends Drawable {
-    enum Kind { DOWN, CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE, KEYBOARD, PASTE, SERVER, STAR, COPY, BELL, INFO, SCREEN, CODE, ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, NETWORK, LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH, TRASH, EDIT, TERMINAL, CLOSE }
+    enum Kind {
+        DOWN, CONSOLE, NODES, RACK, SHIELD, PALETTE, EXTERNAL, ALERT, RESTORE,
+        KEYBOARD, PASTE, SERVER, STAR, STAR_FILLED, COPY, BELL, INFO, SCREEN, CODE,
+        ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, NETWORK,
+        LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH,
+        TRASH, EDIT, TERMINAL, CLOSE, EYE, EYE_OFF, SORT, CHEVRON_RIGHT
+    }
 
     private final Kind kind;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -17,7 +23,7 @@ final class UiIcon extends Drawable {
     UiIcon(Kind kind, int color) {
         this.kind = kind;
         paint.setColor(color);
-        paint.setStrokeWidth(1.7f);
+        paint.setStrokeWidth(1.85f);
         paint.setStrokeCap(Paint.Cap.ROUND);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setStyle(Paint.Style.STROKE);
@@ -28,35 +34,29 @@ final class UiIcon extends Drawable {
         canvas.translate(getBounds().left, getBounds().top);
         canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
         switch (kind) {
-            case NODES, RACK -> {
-                paint.setStyle(Paint.Style.FILL);
-                if (kind == Kind.NODES) {
-                    canvas.drawRoundRect(8,2,16,9,2,2,paint);
-                    canvas.drawRoundRect(1,15,9,22,2,2,paint);
-                    canvas.drawRoundRect(15,15,23,22,2,2,paint);
-                } else {
-                    for (int y : new int[]{3,13}) {
-                        path.reset();
-                        path.setFillType(Path.FillType.EVEN_ODD);
-                        path.addRoundRect(2,y,22,y+8,3,3,Path.Direction.CW);
-                        path.addCircle(18,y+4,1,Path.Direction.CW);
-                        canvas.drawPath(path,paint);
-                    }
-                }
-                paint.setStyle(Paint.Style.STROKE);
-                if (kind == Kind.NODES) {
-                    line(canvas,12,8,12,12);
-                    line(canvas,5,16,5,12,19,12,19,16);
-                }
+            case NODES -> {
+                canvas.drawRoundRect(8.5f, 2.5f, 15.5f, 8.5f, 2, 2, paint);
+                canvas.drawRoundRect(2, 15.5f, 9, 21.5f, 2, 2, paint);
+                canvas.drawRoundRect(15, 15.5f, 22, 21.5f, 2, 2, paint);
+                line(canvas, 12, 8.5f, 12, 12);
+                line(canvas, 5.5f, 15.5f, 5.5f, 12, 18.5f, 12, 18.5f, 15.5f);
+            }
+            case RACK -> {
+                canvas.drawRoundRect(3, 3.5f, 21, 10.5f, 2.5f, 2.5f, paint);
+                canvas.drawRoundRect(3, 13.5f, 21, 20.5f, 2.5f, 2.5f, paint);
+                line(canvas, 6.5f, 7, 10, 7);
+                line(canvas, 6.5f, 17, 10, 17);
+                dotAt(canvas, 17.5f, 7, 1.1f);
+                dotAt(canvas, 17.5f, 17, 1.1f);
             }
             case SHIELD -> {
                 path.reset();
-                path.moveTo(12, 2);
-                path.lineTo(20, 5);
-                path.lineTo(20, 10);
-                path.quadTo(20, 18, 12, 22);
-                path.quadTo(4, 18, 4, 10);
-                path.lineTo(4, 5);
+                path.moveTo(12, 2.5f);
+                path.lineTo(19.5f, 5.5f);
+                path.lineTo(19.5f, 10.5f);
+                path.quadTo(19.5f, 17.5f, 12, 21.5f);
+                path.quadTo(4.5f, 17.5f, 4.5f, 10.5f);
+                path.lineTo(4.5f, 5.5f);
                 path.close();
                 canvas.drawPath(path, paint);
                 line(canvas, 8.5f, 11.5f, 11, 14, 15.5f, 9.5f);
@@ -69,18 +69,18 @@ final class UiIcon extends Drawable {
                 path.lineTo(15, 15);
                 path.cubicTo(11, 15, 17, 21, 12, 21);
                 canvas.drawPath(path, paint);
-                canvas.drawPoint(7, 11, paint);
-                canvas.drawPoint(11, 7.5f, paint);
-                canvas.drawPoint(16, 9, paint);
+                dotAt(canvas, 7.2f, 11, 1.1f);
+                dotAt(canvas, 11, 7.5f, 1.1f);
+                dotAt(canvas, 15.8f, 9.2f, 1.1f);
             }
             case EXTERNAL -> {
                 line(canvas, 6, 18, 18, 6);
-                line(canvas, 7, 6, 18, 6, 18, 17);
+                line(canvas, 8, 6, 18, 6, 18, 16);
             }
             case ALERT -> {
                 canvas.drawCircle(12, 12, 9, paint);
                 line(canvas, 12, 7.5f, 12, 12.5f);
-                canvas.drawPoint(12, 16, paint);
+                dotAt(canvas, 12, 16, 1.1f);
             }
             case RESTORE -> {
                 canvas.drawRoundRect(3, 4, 21, 20, 3, 3, paint);
@@ -88,85 +88,115 @@ final class UiIcon extends Drawable {
                 line(canvas, 9, 16, 12, 13, 15, 16);
             }
             case KEYBOARD -> {
-                canvas.drawRoundRect(2,5,22,19,3,3,paint);
-                for (int y : new int[]{9,12})
-                    for (int x=6; x<=18; x+=4) canvas.drawPoint(x,y,paint);
-                line(canvas,8,15,16,15);
+                canvas.drawRoundRect(2, 5, 22, 19, 3, 3, paint);
+                for (int y : new int[]{9, 12})
+                    for (int x = 6; x <= 18; x += 4) dotAt(canvas, x, y, 0.9f);
+                line(canvas, 8, 15.5f, 16, 15.5f);
             }
             case PASTE -> {
-                canvas.drawRoundRect(8,2,16,7,2,2,paint);
-                line(canvas,7,5,5,5,5,21,19,21,19,5,17,5);
-                line(canvas,9,12,15,12);
-                line(canvas,9,16,13,16);
+                canvas.drawRoundRect(8, 2.5f, 16, 6.5f, 1.8f, 1.8f, paint);
+                line(canvas, 8, 4.5f, 5, 4.5f, 5, 21, 19, 21, 19, 4.5f, 16, 4.5f);
+                line(canvas, 9, 12, 15, 12);
+                line(canvas, 9, 16, 13, 16);
             }
             case SERVER -> {
                 for (int y = 4; y <= 14; y += 10) {
-                    canvas.drawRoundRect(2, y, 22, y + 6, 2, 2, paint);
-                    line(canvas, 6, y+3, 9, y+3);
-                    canvas.drawPoint(18, y+3, paint);
+                    canvas.drawRoundRect(2.5f, y, 21.5f, y + 6, 2, 2, paint);
+                    line(canvas, 6, y + 3, 9.5f, y + 3);
+                    dotAt(canvas, 17.5f, y + 3, 1.0f);
                 }
             }
-            case STAR -> line(canvas,12,2,15,8.5f,22,9.5f,17,14.5f,18,21,12,18,6,21,7,14.5f,2,9.5f,9,8.5f,12,2);
-            case COPY -> {
-                canvas.drawRoundRect(3,8,16,21,3,3,paint);
-                line(canvas,8,5,8,3,21,3,21,16,19,16);
-            }
-            case INFO -> {
-                canvas.drawCircle(12,12,9,paint);
-                line(canvas,12,11,12,16);
-                canvas.drawPoint(12,7.5f,paint);
-            }
-            case CONSOLE -> {
-                canvas.drawRoundRect(2,3,22,21,4,4,paint);
-                line(canvas,6,8,10,12,6,16);
-                line(canvas,13,16,17,16);
-            }
-            case SCREEN -> {
-                canvas.drawRoundRect(2,4,22,17,2,2,paint);
-                line(canvas,8,21,16,21);
-                line(canvas,12,17,12,21);
-            }
-            case BELL -> {
-                path.reset();
-                path.moveTo(4,17);
-                path.cubicTo(8,12,3,4,12,4);
-                path.cubicTo(21,4,16,12,20,17);
-                path.close();
-                canvas.drawPath(path,paint);
-                line(canvas,11,21,13,21);
-                line(canvas,12,2,12,4);
-            }
-            case BACK -> { line(canvas, 11, 6, 5, 12, 11, 18); line(canvas, 5, 12, 20, 12); }
-            case FORWARD -> line(canvas, 9, 6, 15, 12, 9, 18);
-            case SETTINGS -> {
+            case STAR -> line(canvas, 12, 2.5f, 14.9f, 8.5f, 21.5f, 9.4f, 16.7f, 14.1f, 17.9f, 20.6f, 12, 17.5f, 6.1f, 20.6f, 7.3f, 14.1f, 2.5f, 9.4f, 9.1f, 8.5f, 12, 2.5f);
+            case STAR_FILLED -> {
                 paint.setStyle(Paint.Style.FILL);
-                for (int tooth = 0; tooth < 8; tooth++) {
-                    canvas.drawRoundRect(10, 1, 14, 6, 1, 1, paint);
-                    canvas.rotate(45, 12, 12);
-                }
                 path.reset();
-                path.setFillType(Path.FillType.EVEN_ODD);
-                path.addCircle(12, 12, 8.6f, Path.Direction.CW);
-                path.addCircle(12, 12, 3.4f, Path.Direction.CW);
+                float[] pts = {12, 2.5f, 14.9f, 8.5f, 21.5f, 9.4f, 16.7f, 14.1f, 17.9f, 20.6f, 12, 17.5f, 6.1f, 20.6f, 7.3f, 14.1f, 2.5f, 9.4f, 9.1f, 8.5f};
+                path.moveTo(pts[0], pts[1]);
+                for (int i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
+                path.close();
                 canvas.drawPath(path, paint);
                 paint.setStyle(Paint.Style.STROKE);
             }
-            case MORE -> { dot(canvas, 6); dot(canvas, 12); dot(canvas, 18); }
+            case COPY -> {
+                canvas.drawRoundRect(3.5f, 8, 16, 20.5f, 2.5f, 2.5f, paint);
+                line(canvas, 8, 5, 8, 3.5f, 20.5f, 3.5f, 20.5f, 16, 19, 16);
+            }
+            case INFO -> {
+                canvas.drawCircle(12, 12, 9, paint);
+                line(canvas, 12, 11, 12, 16);
+                dotAt(canvas, 12, 7.8f, 1.1f);
+            }
+            case CONSOLE, TERMINAL -> {
+                canvas.drawRoundRect(2.5f, 3.5f, 21.5f, 20.5f, 3.5f, 3.5f, paint);
+                line(canvas, 6.5f, 8.5f, 10, 12, 6.5f, 15.5f);
+                line(canvas, 12.5f, 15.5f, 17, 15.5f);
+            }
+            case SCREEN -> {
+                canvas.drawRoundRect(2.5f, 4, 21.5f, 17, 2.5f, 2.5f, paint);
+                line(canvas, 8, 20.5f, 16, 20.5f);
+                line(canvas, 12, 17, 12, 20.5f);
+            }
+            case BELL -> {
+                path.reset();
+                path.moveTo(5, 17);
+                path.cubicTo(7.5f, 13, 4.5f, 5, 12, 5);
+                path.cubicTo(19.5f, 5, 16.5f, 13, 19, 17);
+                path.close();
+                canvas.drawPath(path, paint);
+                line(canvas, 10.2f, 20.5f, 13.8f, 20.5f);
+                line(canvas, 12, 3, 12, 5);
+            }
+            case BACK -> {
+                line(canvas, 11, 6, 5, 12, 11, 18);
+                line(canvas, 5, 12, 19.5f, 12);
+            }
+            case FORWARD, CHEVRON_RIGHT -> line(canvas, 9.5f, 6.5f, 15, 12, 9.5f, 17.5f);
+            case SETTINGS -> {
+                canvas.drawCircle(12, 12, 3.4f, paint);
+                path.reset();
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4.0;
+                    double a1 = a - 0.19;
+                    double a2 = a + 0.19;
+                    double b1 = a + Math.PI / 8.0 - 0.16;
+                    double b2 = a + Math.PI / 8.0 + 0.16;
+                    float x1 = (float) (12 + 9.4 * Math.cos(a1));
+                    float y1 = (float) (12 + 9.4 * Math.sin(a1));
+                    float x2 = (float) (12 + 9.4 * Math.cos(a2));
+                    float y2 = (float) (12 + 9.4 * Math.sin(a2));
+                    float x3 = (float) (12 + 6.9 * Math.cos(b1));
+                    float y3 = (float) (12 + 6.9 * Math.sin(b1));
+                    float x4 = (float) (12 + 6.9 * Math.cos(b2));
+                    float y4 = (float) (12 + 6.9 * Math.sin(b2));
+                    if (i == 0) path.moveTo(x1, y1);
+                    else path.lineTo(x1, y1);
+                    path.lineTo(x2, y2);
+                    path.lineTo(x3, y3);
+                    path.lineTo(x4, y4);
+                }
+                path.close();
+                canvas.drawPath(path, paint);
+            }
+            case MORE -> {
+                dotAt(canvas, 6, 12, 1.4f);
+                dotAt(canvas, 12, 12, 1.4f);
+                dotAt(canvas, 18, 12, 1.4f);
+            }
             case FOLDER -> line(canvas, 3, 7, 3, 19, 21, 19, 21, 8, 12, 8, 10, 5, 3, 5, 3, 7);
             case FILE, CODE, LOG, IMAGE, ARCHIVE -> {
                 line(canvas, 6, 3, 14, 3, 19, 8, 19, 21, 6, 21, 6, 3);
                 line(canvas, 14, 3, 14, 8, 19, 8);
                 if (kind == Kind.CODE) {
-                    line(canvas,11,12,9,14,11,16);
-                    line(canvas,14,12,16,14,14,16);
+                    line(canvas, 11, 12, 9, 14, 11, 16);
+                    line(canvas, 14, 12, 16, 14, 14, 16);
                 } else if (kind == Kind.IMAGE) {
-                    line(canvas,8,17,11,13,14,16,16,14);
-                    canvas.drawPoint(15,11,paint);
+                    line(canvas, 8, 17, 11, 13, 14, 16, 16, 14);
+                    dotAt(canvas, 15, 11, 1.0f);
                 } else if (kind == Kind.ARCHIVE) {
-                    for (int y=7; y<=16; y+=3) canvas.drawPoint(10,y,paint);
+                    for (int y = 7; y <= 16; y += 3) dotAt(canvas, 10, y, 0.9f);
                 } else {
-                    line(canvas,9,13,16,13);
-                    line(canvas,9,16,kind == Kind.LOG ? 16 : 13,16);
+                    line(canvas, 9, 13, 16, 13);
+                    line(canvas, 9, 16, kind == Kind.LOG ? 16 : 13, 16);
                 }
             }
             case NETWORK -> {
@@ -175,21 +205,24 @@ final class UiIcon extends Drawable {
                 canvas.drawLine(3, 12, 21, 12, paint);
             }
             case LINK -> {
-                canvas.rotate(-45,12,12);
-                canvas.drawArc(1,8,9,16,90,180,false,paint);
-                canvas.drawArc(15,8,23,16,-90,180,false,paint);
-                for(int y=8;y<=16;y+=8) {
-                    line(canvas,5,y,10,y);
-                    line(canvas,14,y,19,y);
-                }
-                line(canvas,8,12,16,12);
+                canvas.rotate(-45, 12, 12);
+                canvas.drawArc(2, 8.5f, 9, 15.5f, 90, 180, false, paint);
+                canvas.drawArc(15, 8.5f, 22, 15.5f, -90, 180, false, paint);
+                line(canvas, 5.5f, 8.5f, 10, 8.5f);
+                line(canvas, 5.5f, 15.5f, 10, 15.5f);
+                line(canvas, 14, 8.5f, 18.5f, 8.5f);
+                line(canvas, 14, 15.5f, 18.5f, 15.5f);
+                line(canvas, 8.5f, 12, 15.5f, 12);
             }
             case SELECT -> {
                 canvas.drawRoundRect(4, 4, 20, 20, 4, 4, paint);
                 line(canvas, 8, 12, 11, 15, 16, 9);
             }
-            case CHECK -> line(canvas, 6, 12, 10, 16, 18, 8);
-            case PLUS -> { line(canvas, 12, 5, 12, 19); line(canvas, 5, 12, 19, 12); }
+            case CHECK -> line(canvas, 6, 12.5f, 10, 16.5f, 18.5f, 8);
+            case PLUS -> {
+                line(canvas, 12, 5, 12, 19);
+                line(canvas, 5, 12, 19, 12);
+            }
             case UPLOAD -> {
                 line(canvas, 7, 9, 12, 4, 17, 9);
                 line(canvas, 12, 4, 12, 16);
@@ -200,13 +233,13 @@ final class UiIcon extends Drawable {
                 line(canvas, 12, 4, 12, 16);
                 line(canvas, 5, 16, 5, 20, 19, 20, 19, 16);
             }
-            case DOWN -> line(canvas, 5, 9, 12, 16, 19, 9);
+            case DOWN -> line(canvas, 5.5f, 9, 12, 15.5f, 18.5f, 9);
             case BOTTOM -> {
                 line(canvas, 6, 9, 12, 15, 18, 9);
                 line(canvas, 5, 20, 19, 20);
             }
             case SEARCH -> {
-                canvas.drawCircle(10, 10, 6, paint);
+                canvas.drawCircle(10.5f, 10.5f, 6, paint);
                 line(canvas, 15, 15, 20, 20);
             }
             case UP -> {
@@ -221,21 +254,46 @@ final class UiIcon extends Drawable {
                 line(canvas, 4, 6, 20, 6);
                 line(canvas, 9, 6, 9, 3, 15, 3, 15, 6);
                 line(canvas, 6, 6, 7, 21, 17, 21, 18, 6);
-                line(canvas, 10, 10, 10, 17); line(canvas, 14, 10, 14, 17);
+                line(canvas, 10, 10, 10, 17);
+                line(canvas, 14, 10, 14, 17);
             }
             case EDIT -> line(canvas, 5, 15, 16, 4, 20, 8, 9, 19, 4, 20, 5, 15);
-            case TERMINAL -> {
-                canvas.drawRoundRect(2,4,22,20,3,3,paint);
-                line(canvas,6,9,9,12,6,15); line(canvas,12,15,17,15);
+            case CLOSE -> {
+                line(canvas, 6.5f, 6.5f, 17.5f, 17.5f);
+                line(canvas, 17.5f, 6.5f, 6.5f, 17.5f);
             }
-            case CLOSE -> { line(canvas, 6, 6, 18, 18); line(canvas, 18, 6, 6, 18); }
+            case EYE -> {
+                path.reset();
+                path.moveTo(2.5f, 12);
+                path.quadTo(12, 4.5f, 21.5f, 12);
+                path.quadTo(12, 19.5f, 2.5f, 12);
+                path.close();
+                canvas.drawPath(path, paint);
+                canvas.drawCircle(12, 12, 2.8f, paint);
+            }
+            case EYE_OFF -> {
+                path.reset();
+                path.moveTo(2.5f, 12);
+                path.quadTo(12, 4.5f, 21.5f, 12);
+                path.quadTo(12, 19.5f, 2.5f, 12);
+                path.close();
+                canvas.drawPath(path, paint);
+                line(canvas, 4, 4, 20, 20);
+            }
+            case SORT -> {
+                line(canvas, 4, 7, 15, 7);
+                line(canvas, 4, 12, 12, 12);
+                line(canvas, 4, 17, 9, 17);
+                line(canvas, 17, 6, 17, 18);
+                line(canvas, 14.5f, 15.5f, 17, 18, 19.5f, 15.5f);
+            }
         }
         canvas.restoreToCount(save);
     }
 
-    private void dot(Canvas canvas, int x) {
+    private void dotAt(Canvas canvas, float x, float y, float r) {
         paint.setStyle(Paint.Style.FILL);
-        canvas.drawCircle(x, 12, 1.4f, paint);
+        canvas.drawCircle(x, y, r, paint);
         paint.setStyle(Paint.Style.STROKE);
     }
 
