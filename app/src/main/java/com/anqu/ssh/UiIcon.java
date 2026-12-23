@@ -13,7 +13,7 @@ final class UiIcon extends Drawable {
         KEYBOARD, PASTE, SERVER, STAR, STAR_FILLED, COPY, BELL, INFO, SCREEN, CODE,
         ARCHIVE, LOG, IMAGE, BACK, FORWARD, SETTINGS, MORE, FOLDER, FILE, NETWORK,
         LINK, SELECT, CHECK, PLUS, UPLOAD, DOWNLOAD, BOTTOM, SEARCH, UP, REFRESH,
-        TRASH, EDIT, TERMINAL, CLOSE, EYE, EYE_OFF, SORT, CHEVRON_RIGHT
+        TRASH, EDIT, TERMINAL, CLOSE, EYE, EYE_OFF, SORT, CHEVRON_RIGHT, KEY
     }
 
     private final Kind kind;
@@ -264,21 +264,31 @@ final class UiIcon extends Drawable {
             }
             case EYE -> {
                 path.reset();
-                path.moveTo(2.5f, 12);
-                path.quadTo(12, 4.5f, 21.5f, 12);
-                path.quadTo(12, 19.5f, 2.5f, 12);
+                path.moveTo(2.4f, 12f);
+                path.cubicTo(4.6f, 7.6f, 8.2f, 5.4f, 12f, 5.4f);
+                path.cubicTo(15.8f, 5.4f, 19.4f, 7.6f, 21.6f, 12f);
+                path.cubicTo(19.4f, 16.4f, 15.8f, 18.6f, 12f, 18.6f);
+                path.cubicTo(8.2f, 18.6f, 4.6f, 16.4f, 2.4f, 12f);
                 path.close();
                 canvas.drawPath(path, paint);
-                canvas.drawCircle(12, 12, 2.8f, paint);
+                canvas.drawCircle(12f, 12f, 3.0f, paint);
             }
             case EYE_OFF -> {
                 path.reset();
-                path.moveTo(2.5f, 12);
-                path.quadTo(12, 4.5f, 21.5f, 12);
-                path.quadTo(12, 19.5f, 2.5f, 12);
-                path.close();
+                path.moveTo(9.9f, 5.65f);
+                path.cubicTo(10.6f, 5.48f, 11.3f, 5.4f, 12f, 5.4f);
+                path.cubicTo(15.8f, 5.4f, 19.4f, 7.6f, 21.6f, 12f);
+                path.quadTo(20.6f, 13.9f, 19.3f, 15.3f);
                 canvas.drawPath(path, paint);
-                line(canvas, 4, 4, 20, 20);
+                path.reset();
+                path.moveTo(4.6f, 8.8f);
+                path.quadTo(3.3f, 10.2f, 2.4f, 12f);
+                path.cubicTo(4.6f, 16.4f, 8.2f, 18.6f, 12f, 18.6f);
+                path.quadTo(13.2f, 18.6f, 14.3f, 18.35f);
+                canvas.drawPath(path, paint);
+                canvas.drawArc(9f, 9f, 15f, 15f, -68f, 46f, false, paint);
+                canvas.drawArc(9f, 9f, 15f, 15f, 112f, 46f, false, paint);
+                line(canvas, 3.8f, 3.8f, 20.2f, 20.2f);
             }
             case SORT -> {
                 line(canvas, 4, 7, 15, 7);
@@ -286,6 +296,12 @@ final class UiIcon extends Drawable {
                 line(canvas, 4, 17, 9, 17);
                 line(canvas, 17, 6, 17, 18);
                 line(canvas, 14.5f, 15.5f, 17, 18, 19.5f, 15.5f);
+            }
+            case KEY -> {
+                canvas.drawCircle(7.5f, 12f, 3.8f, paint);
+                line(canvas, 11.3f, 12f, 21f, 12f);
+                line(canvas, 17f, 12f, 17f, 15.5f);
+                line(canvas, 20.5f, 12f, 20.5f, 15.5f);
             }
         }
         canvas.restoreToCount(save);
