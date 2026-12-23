@@ -21,6 +21,7 @@ final class SegmentedControl extends FrameLayout {
     private final View thumb;
     private final LinearLayout row;
     private final TextView[] tabs;
+    private final int[] tabColors;
     private final int count;
     private int selected;
     private float position;
@@ -52,7 +53,6 @@ final class SegmentedControl extends FrameLayout {
 
         thumb = new View(activity);
         thumb.setBackground(activity.surface(thumbFill, thumbStroke, 9));
-        if (light) thumb.setElevation(activity.dp(1));
         addView(thumb, new LayoutParams(0, -1));
 
         row = new LinearLayout(activity);
@@ -60,10 +60,12 @@ final class SegmentedControl extends FrameLayout {
         addView(row, new LayoutParams(-1, -2));
 
         tabs = new TextView[count];
+        tabColors = new int[count];
         for (int i = 0; i < count; i++) {
             int pos = i;
             boolean active = i == selected;
-            TextView tab = activity.text(labels[i], 13, active ? MainActivity.ACCENT : MainActivity.MUTED, active);
+            int color = active ? MainActivity.ACCENT : MainActivity.MUTED;
+            TextView tab = activity.text(labels[i], 13, color, active);
             tab.setGravity(Gravity.CENTER);
             tab.setSingleLine(true);
             tab.setEllipsize(TextUtils.TruncateAt.END);
@@ -78,6 +80,7 @@ final class SegmentedControl extends FrameLayout {
                 if (this.listener != null) this.listener.onSelect(pos);
             });
             tabs[i] = tab;
+            tabColors[i] = color;
             row.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
         }
     }
@@ -144,7 +147,11 @@ final class SegmentedControl extends FrameLayout {
         }
         for (int i = 0; i < count; i++) {
             float closeness = Math.max(0f, 1f - Math.abs(position - i));
-            tabs[i].setTextColor(ColorUtils.blendARGB(MainActivity.MUTED, MainActivity.ACCENT, closeness));
+            int color = ColorUtils.blendARGB(MainActivity.MUTED, MainActivity.ACCENT, closeness);
+            if (tabColors[i] != color) {
+                tabColors[i] = color;
+                tabs[i].setTextColor(color);
+            }
             boolean active = i == selected;
             if (tabs[i].isSelected() != active) {
                 tabs[i].setSelected(active);
