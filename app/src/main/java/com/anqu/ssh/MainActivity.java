@@ -24,12 +24,16 @@ import android.os.PowerManager;
 import android.provider.OpenableColumns;
 import android.provider.Settings;
 import android.text.InputType;
+import android.transition.ChangeBounds;
+import android.transition.Fade;
+import android.transition.TransitionManager;
+import android.transition.TransitionSet;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowInsets;
+import android.view.animation.PathInterpolator;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
@@ -37,7 +41,6 @@ import android.widget.ImageView;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -137,16 +140,19 @@ public final class MainActivity extends Activity {
         return profile == null ? "" : getSharedPreferences("groups", MODE_PRIVATE).getString(profile.id(), "");
     }
     private int selectedProtocolIndex;
+    private int selectedHeartbeatIndex;
     private boolean useKeyAuth;
     private Runnable refreshProtocolUi;
     private Runnable refreshAuthUi;
+    private SegmentedControl protoSwitch;
+    private SegmentedControl authSwitch;
+    private SegmentedControl heartbeatSwitch;
     private ToggleControl remember;
     private EditText host;
     private EditText port;
     private EditText user;
     private EditText secret;
     private ToggleControl tmux;
-    private Spinner heartbeat;
     private Button keyButton;
     private TextView formMessage;
     private SshService.Status lastStatus;
@@ -451,7 +457,7 @@ public final class MainActivity extends Activity {
                 host.getText().toString(), port.getText().toString(), user.getText().toString()});
             out.putInt("protocol", selectedProtocolIndex);
             out.putBoolean("useKeyAuth", useKeyAuth);
-            out.putInt("heartbeat", heartbeat.getSelectedItemPosition());
+            out.putInt("heartbeat", selectedHeartbeatIndex);
             out.putBoolean("tmux", tmux.isChecked());
             out.putBoolean("remember", remember.isChecked());
             out.putBoolean("removed", removedKey);
@@ -480,9 +486,12 @@ public final class MainActivity extends Activity {
             restoredProtocol = state.getInt("protocol");
             selectedProtocolIndex = restoredProtocol;
             useKeyAuth = state.getBoolean("useKeyAuth");
+            if (protoSwitch != null) protoSwitch.setIndex(selectedProtocolIndex, false);
+            if (authSwitch != null) authSwitch.setIndex(useKeyAuth ? 1 : 0, false);
             if (refreshProtocolUi != null) refreshProtocolUi.run();
             if (refreshAuthUi != null) refreshAuthUi.run();
-            heartbeat.setSelection(state.getInt("heartbeat"));
+            selectedHeartbeatIndex = Math.max(0, Math.min(HEARTBEATS.length - 1, state.getInt("heartbeat")));
+            if (heartbeatSwitch != null) heartbeatSwitch.setIndex(selectedHeartbeatIndex, false);
             remember.setChecked(state.getBoolean("remember"));
             tmux.setChecked(state.getBoolean("tmux"));
             removedKey = state.getBoolean("removed");
@@ -1106,12 +1115,16 @@ public final class MainActivity extends Activity {
                 group.setText(groupOf(profile));
                 restoredProtocol = profile.protocol().ordinal();
                 selectedProtocolIndex = restoredProtocol;
+                if (protoSwitch != null) protoSwitch.setIndex(selectedProtocolIndex, false);
                 if (refreshProtocolUi != null) refreshProtocolUi.run();
                 host.setText(profile.host());
                 port.setText(Integer.toString(profile.port()));
                 user.setText(profile.user());
                 tmux.setChecked(profile.restore());
-                for (int i = 0; i < HEARTBEATS.length; i++) if (HEARTBEATS[i] == profile.heartbeat()) heartbeat.setSelection(i);
+                for (int i = 0; i < HEARTBEATS.length; i++) if (HEARTBEATS[i] == profile.heartbeat()) {
+                    selectedHeartbeatIndex = i;
+                    if (heartbeatSwitch != null) heartbeatSwitch.setIndex(i, false);
+                }
             })
             .option("编辑服务器", UiIcon.Kind.EDIT, () -> showEditor(profile, false))
             .option("移除服务器", UiIcon.Kind.TRASH, () -> confirmRemove(profile))
@@ -1168,24 +1181,11 @@ public final class MainActivity extends Activity {
         useKeyAuth = profile != null && !profile.keyName().isEmpty() && protocolValue == Protocol.SSH;
 
         Protocol[] options = Protocol.values();
-        HorizontalScrollView protoScroll = new HorizontalScrollView(this);
-        protoScroll.setHorizontalScrollBarEnabled(false);
-        protoScroll.setContentDescription("连接协议");
-        LinearLayout protoRow = new LinearLayout(this);
-        protoScroll.addView(protoRow);
-        TextView[] protoChips = new TextView[options.length];
-        for (int i = 0; i < options.length; i++) {
-            TextView chip = text(options[i].label, 13, MUTED, false);
-            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
-            chip.setMinHeight(dp(38));
-            chip.setGravity(Gravity.CENTER);
-            chip.setForeground(feedback(10));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            if (i > 0) lp.setMarginStart(dp(8));
-            protoRow.addView(chip, lp);
-            protoChips[i] = chip;
-        }
-        add(card, protoScroll, 6);
+        String[] protoLabels = new String[options.length];
+        for (int i = 0; i < options.length; i++) protoLabels[i] = options[i].label;
+        protoSwitch = new SegmentedControl(this, protoLabels, selectedProtocolIndex, null);
+        protoSwitch.setContentDescription("连接协议");
+        add(card, protoSwitch, 6);
 
         TextView ftpNote = text("FTP 会以明文传送登录信息和文件。", 13, AMBER, false);
         ftpNote.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -1215,17 +1215,7 @@ public final class MainActivity extends Activity {
         user = field(authCard, "用户名", "输入用户名", InputType.TYPE_CLASS_TEXT
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, profile == null ? "" : profile.user());
 
-        LinearLayout authSwitch = new LinearLayout(this);
-        authSwitch.setBackground(surface(ELEVATED, BORDER, 12));
-        authSwitch.setPadding(dp(3), dp(3), dp(3), dp(3));
-        TextView pwdTab = text("密码", 13, TEXT, true);
-        TextView keyTab = text("SSH 私钥", 13, MUTED, false);
-        for (TextView tab : new TextView[]{pwdTab, keyTab}) {
-            tab.setGravity(Gravity.CENTER);
-            tab.setMinHeight(dp(38));
-            tab.setForeground(feedback(10));
-            authSwitch.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
-        }
+        authSwitch = new SegmentedControl(this, new String[]{"密码", "SSH 私钥"}, useKeyAuth ? 1 : 0, null);
         add(authCard, authSwitch, 12);
 
         keyButton = button("", false);
@@ -1266,19 +1256,23 @@ public final class MainActivity extends Activity {
         secretBox.addView(secret, new LinearLayout.LayoutParams(0, -2, 1));
         boolean[] secretVisible = {false};
         ImageButton eye = iconButton(UiIcon.Kind.EYE, "显示密码", null);
-        eye.setPadding(dp(11), dp(11), dp(11), dp(11));
+        eye.setPadding(dp(12), dp(12), dp(12), dp(12));
         eye.setImageDrawable(new UiIcon(UiIcon.Kind.EYE, MUTED));
         eye.setOnClickListener(v -> {
             secretVisible[0] = !secretVisible[0];
+            Typeface currentFont = secret.getTypeface();
             int cursor = secret.getSelectionEnd();
             secret.setInputType(InputType.TYPE_CLASS_TEXT | (secretVisible[0]
                 ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            if (currentFont != null) secret.setTypeface(currentFont);
             if (cursor >= 0) secret.setSelection(Math.min(cursor, secret.length()));
             eye.setImageDrawable(new UiIcon(secretVisible[0] ? UiIcon.Kind.EYE_OFF : UiIcon.Kind.EYE,
                 secretVisible[0] ? ACCENT : MUTED));
             eye.setContentDescription(secretVisible[0] ? "隐藏密码" : "显示密码");
         });
-        secretBox.addView(eye, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams eyeLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        eyeLp.setMarginEnd(dp(2));
+        secretBox.addView(eye, eyeLp);
         android.graphics.drawable.StateListDrawable secretBg = new android.graphics.drawable.StateListDrawable();
         secretBg.addState(new int[]{android.R.attr.state_focused}, surfaceThick(PANEL, ACCENT, CONTROL));
         secretBg.addState(new int[0], surface(ELEVATED, BORDER, CONTROL));
@@ -1293,7 +1287,7 @@ public final class MainActivity extends Activity {
         add(authCard, remember, 10);
 
         LinearLayout sshOptions = column();
-        sshOptions.setPadding(dp(16), dp(8), dp(16), dp(12));
+        sshOptions.setPadding(dp(16), dp(8), dp(16), dp(14));
         sshOptions.setBackground(panel());
         add(page, sshOptions, 12);
         tmux = new ToggleControl(this, "断线恢复（需 tmux）", null, profile != null && profile.restore(), null);
@@ -1301,27 +1295,29 @@ public final class MainActivity extends Activity {
         tmux.setContentDescription("断线后恢复终端，服务器需安装 tmux");
         sshOptions.addView(tmux);
 
-        LinearLayout interval = new LinearLayout(this);
-        interval.setGravity(Gravity.CENTER_VERTICAL);
-        TextView intervalTitle = text("SSH 心跳间隔", 14, TEXT, false);
-        interval.addView(intervalTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        View sshDivider = new View(this);
+        sshDivider.setBackgroundColor(BORDER);
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, strokePx());
+        dividerLp.topMargin = dp(4);
+        dividerLp.bottomMargin = dp(10);
+        sshOptions.addView(sshDivider, dividerLp);
+
+        TextView intervalTitle = text("SSH 心跳间隔", 15, TEXT, false);
+        intervalTitle.setPadding(dp(4), 0, dp(4), 0);
+        sshOptions.addView(intervalTitle);
         String[] labels = new String[HEARTBEATS.length];
         for (int i = 0; i < labels.length; i++) labels[i] = HEARTBEATS[i] + " 秒";
-        heartbeat = selector(labels);
-        heartbeat.setContentDescription("SSH 心跳间隔");
         int currentHeartbeat = profile == null ? preferences.defaultHeartbeat() : profile.heartbeat();
+        selectedHeartbeatIndex = 0;
         for (int i = 0; i < HEARTBEATS.length; i++) {
-            if (HEARTBEATS[i] == currentHeartbeat) heartbeat.setSelection(i);
+            if (HEARTBEATS[i] == currentHeartbeat) {
+                selectedHeartbeatIndex = i;
+                break;
+            }
         }
-        interval.addView(heartbeat, new LinearLayout.LayoutParams(-2, -2));
-        if (getResources().getConfiguration().fontScale >= 1.2f
-                && getResources().getConfiguration().screenWidthDp < 420) {
-            interval.setOrientation(LinearLayout.VERTICAL);
-            intervalTitle.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-            intervalTitle.setPadding(0, dp(6), 0, dp(6));
-            heartbeat.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
-        }
-        add(sshOptions, interval, 4);
+        heartbeatSwitch = new SegmentedControl(this, labels, selectedHeartbeatIndex, pos -> selectedHeartbeatIndex = pos);
+        heartbeatSwitch.setContentDescription("SSH 心跳间隔");
+        add(sshOptions, heartbeatSwitch, 8);
 
         Button save = button("保存服务器", false);
         Button launch = button(openFilesAfterSaving ? "保存并打开文件" : "保存并连接", true);
@@ -1338,12 +1334,7 @@ public final class MainActivity extends Activity {
             boolean ssh = selectedProtocol() == Protocol.SSH;
             boolean keyActive = ssh && (useKeyAuth || keyBytes != null || usesSavedKey());
             authSwitch.setVisibility(ssh ? View.VISIBLE : View.GONE);
-            pwdTab.setBackground(keyActive ? null : surface(PANEL, BORDER, 9));
-            pwdTab.setTextColor(keyActive ? MUTED : ACCENT);
-            pwdTab.setTypeface(Typeface.create(keyActive ? "sans-serif" : "sans-serif-medium", Typeface.NORMAL));
-            keyTab.setBackground(keyActive ? surface(PANEL, BORDER, 9) : null);
-            keyTab.setTextColor(keyActive ? ACCENT : MUTED);
-            keyTab.setTypeface(Typeface.create(keyActive ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+            authSwitch.setIndex(keyActive ? 1 : 0, true);
             keyButton.setVisibility(keyActive ? View.VISIBLE : View.GONE);
             updateKeyLabel();
         };
@@ -1351,14 +1342,6 @@ public final class MainActivity extends Activity {
         Runnable showOptions = () -> {
             Protocol mode = selectedProtocol();
             boolean ssh = mode == Protocol.SSH;
-            for (int i = 0; i < protoChips.length; i++) {
-                boolean active = i == selectedProtocolIndex;
-                protoChips[i].setTextColor(active ? ACCENT : MUTED);
-                protoChips[i].setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-                protoChips[i].setBackground(active
-                    ? surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 120), 10)
-                    : surface(ELEVATED, BORDER, 10));
-            }
             if (mode != previous[0]) {
                 if (mode.ordinal() != restoredProtocol && port.getText().toString().equals(Integer.toString(previous[0].port))) {
                     port.setText(Integer.toString(mode.port));
@@ -1373,25 +1356,23 @@ public final class MainActivity extends Activity {
         };
         refreshProtocolUi = showOptions;
 
-        for (int i = 0; i < protoChips.length; i++) {
-            int pos = i;
-            protoChips[i].setOnClickListener(v -> {
-                if (selectedProtocolIndex == pos) return;
-                selectedProtocolIndex = pos;
-                showOptions.run();
-            });
-        }
-        pwdTab.setOnClickListener(v -> {
-            useKeyAuth = false;
-            if (keyBytes != null || usesSavedKey()) {
+        protoSwitch.setOnSelect(pos -> {
+            if (selectedProtocolIndex == pos) return;
+            selectedProtocolIndex = pos;
+            animateEditor(page);
+            showOptions.run();
+        });
+
+        authSwitch.setOnSelect(pos -> {
+            boolean nextKey = pos == 1;
+            if (useKeyAuth == nextKey) return;
+            useKeyAuth = nextKey;
+            if (!nextKey && (keyBytes != null || usesSavedKey())) {
                 clearKey();
                 removedKey = true;
                 secret.setText("");
             }
-            refreshAuthUi.run();
-        });
-        keyTab.setOnClickListener(v -> {
-            useKeyAuth = true;
+            animateEditor(page);
             refreshAuthUi.run();
         });
 
@@ -1409,12 +1390,30 @@ public final class MainActivity extends Activity {
         root.requestFocus();
     }
 
+    private void animateEditor(LinearLayout page) {
+        if (!page.isLaidOut()) return;
+        TransitionSet transition = new TransitionSet().setOrdering(TransitionSet.ORDERING_TOGETHER);
+        ChangeBounds bounds = new ChangeBounds();
+        bounds.setDuration(220);
+        bounds.setInterpolator(new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+        Fade fadeOut = new Fade(Fade.OUT);
+        fadeOut.setDuration(120);
+        Fade fadeIn = new Fade(Fade.IN);
+        fadeIn.setStartDelay(55);
+        fadeIn.setDuration(165);
+        transition.addTransition(bounds).addTransition(fadeOut).addTransition(fadeIn);
+        if (protoSwitch != null) transition.excludeChildren(protoSwitch, true);
+        if (authSwitch != null) transition.excludeChildren(authSwitch, true);
+        if (heartbeatSwitch != null) transition.excludeChildren(heartbeatSwitch, true);
+        TransitionManager.beginDelayedTransition(page, transition);
+    }
+
     private java.util.List<Object> initialForm;
 
     private java.util.List<Object> formValues() {
         return java.util.Arrays.<Object>asList(displayName.getText().toString(), group.getText().toString(),
             host.getText().toString(), port.getText().toString(), user.getText().toString(),
-            selectedProtocol(), remember.isChecked(), tmux.isChecked(), heartbeat.getSelectedItemPosition());
+            selectedProtocol(), remember.isChecked(), tmux.isChecked(), selectedHeartbeatIndex);
     }
 
     private void returnToSource(boolean terminal, String id) {
@@ -1442,38 +1441,6 @@ public final class MainActivity extends Activity {
 
     private android.content.Context widgetContext() {
         return PANEL == 0xffffffff ? new android.view.ContextThemeWrapper(this, android.R.style.Theme_Material_Light_NoActionBar) : this;
-    }
-
-    private Spinner selector(String[] labels) {
-        android.content.Context theme = widgetContext();
-        Spinner selector = new Spinner(theme, Spinner.MODE_DROPDOWN);
-        selector.setMinimumHeight(dp(44));
-        selector.setBackground(surface(ELEVATED, BORDER, CONTROL));
-        selector.setForeground(feedback(CONTROL));
-        selector.setPopupBackgroundDrawable(surface(PANEL, BORDER, CONTROL));
-        selector.setAdapter(new ArrayAdapter<String>(theme, android.R.layout.simple_spinner_item, labels) {
-            private TextView choice(int position, boolean menu) {
-                TextView value = text(getItem(position), 14, TEXT, false);
-                value.setGravity(Gravity.CENTER_VERTICAL);
-                value.setMinHeight(dp(46));
-                value.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
-                if (!menu || position == selector.getSelectedItemPosition()) {
-                    UiIcon icon = new UiIcon(menu ? UiIcon.Kind.CHECK : UiIcon.Kind.DOWN, menu ? ACCENT : MUTED);
-                    icon.setBounds(0, 0, dp(17), dp(17));
-                    value.setCompoundDrawablePadding(dp(8));
-                    value.setCompoundDrawablesRelative(null, null, icon, null);
-                }
-                if (menu) value.setBackground(feedback(CONTROL));
-                return value;
-            }
-            @Override public View getView(int position, View recycled, android.view.ViewGroup parent) {
-                return choice(position, false);
-            }
-            @Override public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
-                return choice(position, true);
-            }
-        });
-        return selector;
     }
 
     private Protocol selectedProtocol() {
@@ -1540,7 +1507,7 @@ public final class MainActivity extends Activity {
         Protocol mode = selectedProtocol();
         Profile profile = new Profile(editingProfile == null ? UUID.randomUUID().toString() : editingProfile.id(),
             displayName.getText().toString().trim(), hostname, serverPort, login, mode, tmux.isChecked(),
-            HEARTBEATS[heartbeat.getSelectedItemPosition()], remember.isChecked(), "", "");
+            HEARTBEATS[selectedHeartbeatIndex], remember.isChecked(), "", "");
         boolean canReuse = profile.sameLogin(editingProfile) && editingProfile.hasSavedLogin() && !removedKey;
         byte[] selectedKey = mode == Protocol.SSH ? keyBytes : null;
         boolean newLogin = selectedKey != null || secret.length() != 0
@@ -2373,7 +2340,13 @@ public final class MainActivity extends Activity {
         boolean privateKey = selectedProtocol() == Protocol.SSH && (keyBytes != null || usesSavedKey());
         boolean saved = !removedKey && sameFormLogin() && editingProfile.hasSavedLogin();
         String currentKey = keyBytes == null && privateKey ? editingProfile.keyName() : keyName;
+        int tint = privateKey ? DANGER : ACCENT;
         keyButton.setText(privateKey ? "移除私钥 · " + currentKey : "使用 SSH 私钥");
+        keyButton.setTextColor(tint);
+        keyButton.setBackground(new android.graphics.drawable.RippleDrawable(
+            ColorStateList.valueOf(pressColor()),
+            surface(tone(tint), androidx.core.graphics.ColorUtils.setAlphaComponent(tint, 85), CONTROL),
+            surface(0xffffffff, 0, CONTROL)));
         secret.setHint(saved ? "留空继续使用已保存的凭据" : privateKey || useKeyAuth ? "私钥未加密可留空" : "输入密码");
         TextView label = (TextView) secret.getTag();
         String labelText = privateKey || useKeyAuth ? "私钥口令" : "服务器密码";
