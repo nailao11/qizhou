@@ -144,7 +144,6 @@ public final class MainActivity extends Activity {
     private boolean useKeyAuth;
     private Runnable refreshProtocolUi;
     private Runnable refreshAuthUi;
-    private SegmentedControl protoSwitch;
     private SegmentedControl authSwitch;
     private SegmentedControl heartbeatSwitch;
     private ToggleControl remember;
@@ -486,7 +485,6 @@ public final class MainActivity extends Activity {
             restoredProtocol = state.getInt("protocol");
             selectedProtocolIndex = restoredProtocol;
             useKeyAuth = state.getBoolean("useKeyAuth");
-            if (protoSwitch != null) protoSwitch.setIndex(selectedProtocolIndex, false);
             if (authSwitch != null) authSwitch.setIndex(useKeyAuth ? 1 : 0, false);
             if (refreshProtocolUi != null) refreshProtocolUi.run();
             if (refreshAuthUi != null) refreshAuthUi.run();
@@ -1115,7 +1113,6 @@ public final class MainActivity extends Activity {
                 group.setText(groupOf(profile));
                 restoredProtocol = profile.protocol().ordinal();
                 selectedProtocolIndex = restoredProtocol;
-                if (protoSwitch != null) protoSwitch.setIndex(selectedProtocolIndex, false);
                 if (refreshProtocolUi != null) refreshProtocolUi.run();
                 host.setText(profile.host());
                 port.setText(Integer.toString(profile.port()));
@@ -1181,11 +1178,24 @@ public final class MainActivity extends Activity {
         useKeyAuth = profile != null && !profile.keyName().isEmpty() && protocolValue == Protocol.SSH;
 
         Protocol[] options = Protocol.values();
-        String[] protoLabels = new String[options.length];
-        for (int i = 0; i < options.length; i++) protoLabels[i] = options[i].label;
-        protoSwitch = new SegmentedControl(this, protoLabels, selectedProtocolIndex, null);
-        protoSwitch.setContentDescription("连接协议");
-        add(card, protoSwitch, 6);
+        HorizontalScrollView protoScroll = new HorizontalScrollView(this);
+        protoScroll.setHorizontalScrollBarEnabled(false);
+        protoScroll.setContentDescription("连接协议");
+        LinearLayout protoRow = new LinearLayout(this);
+        protoScroll.addView(protoRow);
+        TextView[] protoChips = new TextView[options.length];
+        for (int i = 0; i < options.length; i++) {
+            TextView chip = text(options[i].label, 13, MUTED, false);
+            chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            chip.setMinHeight(dp(38));
+            chip.setGravity(Gravity.CENTER);
+            chip.setForeground(feedback(10));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            if (i > 0) lp.setMarginStart(dp(8));
+            protoRow.addView(chip, lp);
+            protoChips[i] = chip;
+        }
+        add(card, protoScroll, 6);
 
         TextView ftpNote = text("FTP 会以明文传送登录信息和文件。", 13, AMBER, false);
         ftpNote.setPadding(dp(10), dp(8), dp(10), dp(8));
@@ -1342,6 +1352,14 @@ public final class MainActivity extends Activity {
         Runnable showOptions = () -> {
             Protocol mode = selectedProtocol();
             boolean ssh = mode == Protocol.SSH;
+            for (int i = 0; i < protoChips.length; i++) {
+                boolean active = i == selectedProtocolIndex;
+                protoChips[i].setTextColor(active ? ACCENT : MUTED);
+                protoChips[i].setTypeface(Typeface.create(active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+                protoChips[i].setBackground(active
+                    ? surface(tone(ACCENT), androidx.core.graphics.ColorUtils.setAlphaComponent(ACCENT, 120), 10)
+                    : surface(ELEVATED, BORDER, 10));
+            }
             if (mode != previous[0]) {
                 if (mode.ordinal() != restoredProtocol && port.getText().toString().equals(Integer.toString(previous[0].port))) {
                     port.setText(Integer.toString(mode.port));
@@ -1356,12 +1374,15 @@ public final class MainActivity extends Activity {
         };
         refreshProtocolUi = showOptions;
 
-        protoSwitch.setOnSelect(pos -> {
-            if (selectedProtocolIndex == pos) return;
-            selectedProtocolIndex = pos;
-            animateEditor(page);
-            showOptions.run();
-        });
+        for (int i = 0; i < protoChips.length; i++) {
+            int pos = i;
+            protoChips[i].setOnClickListener(v -> {
+                if (selectedProtocolIndex == pos) return;
+                selectedProtocolIndex = pos;
+                animateEditor(page);
+                showOptions.run();
+            });
+        }
 
         authSwitch.setOnSelect(pos -> {
             boolean nextKey = pos == 1;
@@ -1402,7 +1423,6 @@ public final class MainActivity extends Activity {
         fadeIn.setStartDelay(55);
         fadeIn.setDuration(165);
         transition.addTransition(bounds).addTransition(fadeOut).addTransition(fadeIn);
-        if (protoSwitch != null) transition.excludeChildren(protoSwitch, true);
         if (authSwitch != null) transition.excludeChildren(authSwitch, true);
         if (heartbeatSwitch != null) transition.excludeChildren(heartbeatSwitch, true);
         TransitionManager.beginDelayedTransition(page, transition);
